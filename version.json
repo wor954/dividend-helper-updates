@@ -7,8 +7,9 @@
     "notes": "歷史報表各期末報酬率改依查詢基準日回算(收盤價、股數、股利、已實現都算到當日)。"
   },
   "exe": {
-    "version": "2026-12-11",
-    "url": "",
-    "notes": ""
+    "version": "2026-12-14",
+    "url": "https://github.com/wor954/dividend-helper-updates/raw/main/%E8%82%A1%E6%81%AF%E5%B0%8F%E5%B9%AB%E6%89%8B.exe",
+    "sha256": "b6666132851b7a169d78dc2ac040ff2952b938480701e1de14b8af82a17661bc",
+    "notes": "報表基準日修正版;下載後直接雙擊執行,資料自動沿用。"
   }
 }
