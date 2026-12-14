@@ -1,0 +1,14 @@
+{
+  "updated": "2026-12-14",
+  "html": {
+    "version": "2026-12-14",
+    "url": "https://raw.githubusercontent.com/wor954/dividend-helper-updates/main/dividend-helper.html",
+    "sha256": "8fd97b0ae860431add58c5bbcd1efb203f86f5b09356f378c5ff77a4898b406d",
+    "notes": "歷史報表各期末報酬率改依查詢基準日回算(收盤價、股數、股利、已實現都算到當日)。"
+  },
+  "exe": {
+    "version": "2026-12-11",
+    "url": "",
+    "notes": ""
+  }
+}
