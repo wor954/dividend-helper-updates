@@ -1,15 +1,15 @@
 {
   "updated": "2026-12-14",
   "html": {
-    "version": "2026-12-14",
+    "version": "2026-12-14b",
     "url": "https://raw.githubusercontent.com/wor954/dividend-helper-updates/main/dividend-helper.html",
-    "sha256": "8fd97b0ae860431add58c5bbcd1efb203f86f5b09356f378c5ff77a4898b406d",
-    "notes": "歷史報表各期末報酬率改依查詢基準日回算(收盤價、股數、股利、已實現都算到當日)。"
+    "sha256": "f3a05bc9b6dc915e59c27d302c1c3b0a7c512e3dae93fb2705ab71c06aa25ec2",
+    "notes": "加入一鍵自動更新:開程式自動提示新版,按「下載更新」即完成;修正更新列延遲出現問題。"
   },
   "exe": {
-    "version": "2026-12-14",
+    "version": "2026-12-14b",
     "url": "https://github.com/wor954/dividend-helper-updates/raw/main/%E8%82%A1%E6%81%AF%E5%B0%8F%E5%B9%AB%E6%89%8B.exe",
-    "sha256": "b6666132851b7a169d78dc2ac040ff2952b938480701e1de14b8af82a17661bc",
-    "notes": "報表基準日修正版;下載後直接雙擊執行,資料自動沿用。"
+    "sha256": "9c31eab61f0689c5bdedf1f8d8db42d1246de69957d0ef71dfbf08e2fe9daccb",
+    "notes": "內建自動更新功能的版本;之後小更新開程式按一顆鈕即可完成,資料自動沿用。"
   }
 }

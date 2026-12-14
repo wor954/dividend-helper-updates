@@ -118,6 +118,7 @@ body{font-variant-numeric:tabular-nums}
     <div><div class="eyebrow">LOCAL DIVIDEND PLANNER</div><h1>股息小幫手</h1><p class="sub">把持股和預計股利整理成每月現金流。</p></div>
     <div class="privacy" id="privacyNote"><b>🔒 股數留在這台電腦</b>不連券商。線上更新時只向資料來源查詢股票代號；股數留在本機。請定期下載備份。</div>
   </header>
+  <div id="updateBar" hidden></div>
   <div class="toolbar">
     <details class="data-mgmt">
       <summary>⚙️ 資料管理 · 危險操作(刪除持股 / 備份 / 清除)</summary>
@@ -128,6 +129,12 @@ body{font-variant-numeric:tabular-nums}
         <button id="importBtn" class="button" type="button">匯入備份</button>
         <input id="importFile" type="file" accept="application/json,.json" class="hidden">
         <button id="clearBtn" class="button danger" type="button">清除本機資料</button>
+        <span id="updateCtl" hidden style="display:inline-flex;gap:10px;align-items:center;flex-wrap:wrap;margin-left:auto">
+          <span id="appVer" style="font-size:12px;color:var(--muted)"></span>
+          <label style="font-size:13px;color:var(--muted);display:inline-flex;align-items:center;gap:5px"><input type="checkbox" id="autoChk">自動檢查更新</label>
+          <button id="chkUpdateBtn" class="button" type="button">檢查更新</button>
+          <button id="restoreBuiltinBtn" class="button" type="button">回復內建版本</button>
+        </span>
       </div>
     </details>
   </div>
@@ -364,12 +371,71 @@ const $ = (id) => document.getElementById(id);
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
 const money = (value) => 'NT$ ' + new Intl.NumberFormat('zh-TW',{maximumFractionDigits:2}).format(value || 0);
-function normalizeState(v){ try { v=v&&typeof v==='object'?v:{}; return {holdings:Array.isArray(v.holdings)?v.holdings:[],dividends:Array.isArray(v.dividends)?v.dividends:[],lastSync:v.lastSync||'',prices:v.prices&&typeof v.prices==='object'?v.prices:{},lastPriceSync:v.lastPriceSync||'',purchases:Array.isArray(v.purchases)?v.purchases:[],sales:Array.isArray(v.sales)?v.sales:[],dividendIncome:v.dividendIncome&&typeof v.dividendIncome==='object'?v.dividendIncome:{},names:v.names&&typeof v.names==='object'?v.names:{},priceHistory:v.priceHistory&&typeof v.priceHistory==='object'?v.priceHistory:{},goal:v.goal&&typeof v.goal==='object'&&(Number.isFinite(Number(v.goal.monthly))&&Number(v.goal.monthly)>0?{monthly:Number(v.goal.monthly)}:(Number.isFinite(Number(v.goal.annual))&&Number(v.goal.annual)>0?{monthly:Math.round(Number(v.goal.annual)/12)}:null)),lastExport:typeof v.lastExport==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v.lastExport)?v.lastExport:null}; } catch { return {holdings:[],dividends:[],lastSync:'',prices:{},lastPriceSync:'',purchases:[],sales:[],dividendIncome:{},names:{},priceHistory:{},goal:null,lastExport:null}; } }
+function normalizeState(v){ try { v=v&&typeof v==='object'?v:{}; return {holdings:Array.isArray(v.holdings)?v.holdings:[],dividends:Array.isArray(v.dividends)?v.dividends:[],lastSync:v.lastSync||'',prices:v.prices&&typeof v.prices==='object'?v.prices:{},lastPriceSync:v.lastPriceSync||'',purchases:Array.isArray(v.purchases)?v.purchases:[],sales:Array.isArray(v.sales)?v.sales:[],dividendIncome:v.dividendIncome&&typeof v.dividendIncome==='object'?v.dividendIncome:{},names:v.names&&typeof v.names==='object'?v.names:{},priceHistory:v.priceHistory&&typeof v.priceHistory==='object'?v.priceHistory:{},settings:v.settings&&typeof v.settings==='object'?v.settings:{},goal:v.goal&&typeof v.goal==='object'&&(Number.isFinite(Number(v.goal.monthly))&&Number(v.goal.monthly)>0?{monthly:Number(v.goal.monthly)}:(Number.isFinite(Number(v.goal.annual))&&Number(v.goal.annual)>0?{monthly:Math.round(Number(v.goal.annual)/12)}:null)),lastExport:typeof v.lastExport==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v.lastExport)?v.lastExport:null}; } catch { return {holdings:[],dividends:[],lastSync:'',prices:{},lastPriceSync:'',purchases:[],sales:[],dividendIncome:{},names:{},priceHistory:{},settings:{},goal:null,lastExport:null}; } }
 function nameOf(ticker){ const h=state.holdings.find(x=>x.ticker===ticker); return h?.name || (state.names&&state.names[ticker]) || ticker; }
 let saveSeq=0;
 function persist(){ const seq=++saveSeq; Storage.saveRaw(JSON.stringify(state)).catch(()=>{ setTimeout(()=>{ if(seq!==saveSeq)return; /* 有更新的存檔在跑,舊重試略過,避免以舊快照覆寫新資料 */ Storage.saveRaw(JSON.stringify(state)).catch(()=>toast('存檔失敗:這次變更可能未寫入資料檔,請稍後再做任何操作或下載備份存檔')); },500); }); }
 function save(){ if(!state.names)state.names={}; for(const h of state.holdings){ if(h.name)state.names[h.ticker]=h.name; } render(); persist(); }
 function toast(message){ const el=$('toast');el.textContent=message;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2200); }
+// ---------- 更新(僅桌面 exe;瀏覽器版退役不顯示) ----------
+const UPD={dl:'',installed:''};
+const isDesktopU=()=>!!(window.pywebview&&window.pywebview.api&&window.pywebview.api.get_update_state);
+async function updRefresh(manual){ if(!isDesktopU())return; try{ UPD.g=await window.pywebview.api.get_update_state(); }catch(e){ return; } updRender(manual); }
+function updRender(manual){
+  const g=UPD.g,bar=$('updateBar'); if(!g){ if(bar){bar.hidden=true;bar.innerHTML='';} return; }
+  $('appVer').textContent='HTML '+g.htmlVersion+' · exe '+g.exeVersion;
+  $('autoChk').checked=!!g.autoCheck;
+  const s=g.state||{};
+  const B='padding:6px 12px;border-radius:9px;border:1px solid var(--border);background:var(--card);cursor:pointer;font-size:13px;font-weight:700';
+  const M='font-size:12px;color:var(--muted)';
+  let h='';
+  if(UPD.dl==='downloading') h='<b>正在下載更新…</b>';
+  else if(UPD.installed) h='<b>✅ 新版 HTML 已安裝（'+escapeHtml(UPD.installed)+'）</b><button data-act="reload" style="'+B+'">立即重新載入</button><span style="'+M+'">不按則下次開啟程式時自動生效</span>';
+  else if(s.error) h='<span>⚠️ '+escapeHtml(s.error)+'</span><button data-act="retry" style="'+B+'">重試</button><button data-act="close" style="'+B+'">關閉</button>';
+  else if(s.html&&s.html.available){
+    h='<b>🆕 發現新版 HTML：'+escapeHtml(s.html.latest)+'（目前 '+escapeHtml(s.html.current)+'）</b>'
+      +(s.html.notes?'<span style="'+M+'">'+escapeHtml(s.html.notes)+'</span>':'')
+      +'<button data-act="dl" style="'+B+'">下載更新</button>'
+      +'<span style="'+M+'">只從官方來源下載並驗證檔身;不按按鈕不會下載</span>';
+    if(s.exe&&s.exe.available) h+='<span style="'+M+'">另有新版程式 '+escapeHtml(s.exe.latest)+'（exe 須手動更換）</span><button data-act="exe" style="'+B+'">到下載頁</button>';
+  }
+  else if(s.exe&&s.exe.available) h='<b>🆕 發現新版程式 '+escapeHtml(s.exe.latest)+'</b><span style="'+M+'">exe 請手動更換,換檔不會遺失資料</span><button data-act="exe" style="'+B+'">到下載頁</button>';
+  if(!h){ bar.hidden=true; bar.innerHTML=''; if(manual)toast('已是最新版本'); return; }
+  bar.innerHTML='<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 16px;margin-top:10px;border:1px solid #c9a227;border-radius:14px;background:var(--panel,#fffdf5)">'+h+'</div>';
+  bar.hidden=false;
+}
+function initUpdateUI(){
+  if(!isDesktopU()){ // 橋可能比頁面慢到:短interval重試,最多約12秒,期間不顯示任何更新元素
+    let n=0; const t=setInterval(()=>{ n++; if(isDesktopU()){ clearInterval(t); initUpdateUI(); } else if(n>15){ clearInterval(t); } },800);
+    return;
+  }
+  $('updateCtl').hidden=false;
+  const api=window.pywebview.api;
+  $('chkUpdateBtn').addEventListener('click',async()=>{
+    $('chkUpdateBtn').disabled=true;$('chkUpdateBtn').textContent='檢查中…';
+    try{ await api.check_update(); }catch(e){}
+    $('chkUpdateBtn').disabled=false;$('chkUpdateBtn').textContent='檢查更新';
+    await updRefresh(true);
+  });
+  $('autoChk').addEventListener('change',e=>{ state.settings=state.settings||{}; state.settings.autoUpdateCheck=e.target.checked; persist(); });
+  $('restoreBuiltinBtn').addEventListener('click',async()=>{
+    if(!confirm('回復內建版本?\n外部安裝的 HTML 會被移除,持股資料不受影響。'))return;
+    try{ await api.restore_builtin(); }catch(e){}
+    UPD.installed='';UPD.dl='';toast('已回復內建版本');setTimeout(()=>updRefresh(),800);
+  });
+  $('updateBar').addEventListener('click',async e=>{
+    const act=e.target&&e.target.dataset?e.target.dataset.act:''; if(!act)return;
+    if(act==='dl'){ UPD.dl='downloading';updRender(); let r=null; try{ r=await api.download_update(); }catch(err){}
+      if(r&&r.ok){ UPD.dl='';UPD.installed=r.version||'新版';updRender(); }
+      else{ UPD.dl='';updRender();toast((r&&r.error)||'下載失敗'); } }
+    else if(act==='reload'){ try{ await api.reload_app(); }catch(err){} }
+    else if(act==='exe'){ try{ await api.open_download_link('exe'); }catch(err){} }
+    else if(act==='retry'){ await updRefresh(true); }
+    else if(act==='close'){ $('updateBar').hidden=true; }
+  });
+  updRefresh();
+  let n=0; const t=setInterval(async()=>{ n++; await updRefresh(); if(n>7||(UPD.g&&UPD.g.state))clearInterval(t); },4000);
+}
 let ayShowCalc=false;
 $('ayCalcBtn').addEventListener('click',()=>{ayShowCalc=!ayShowCalc;$('ayCalcBtn').textContent=ayShowCalc?'隱藏算法':'顯示算法';render();});
 function render(){
@@ -683,7 +749,7 @@ async function fillMissingNames(){
 $('exportBtn').addEventListener('click',()=>{state.lastExport=todayISO();save();const blob=new Blob([JSON.stringify({version:1,exportedAt:new Date().toISOString(),...state},null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`股息小幫手備份-${todayISO()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);toast('備份檔已下載');});
 $('importBtn').addEventListener('click',()=>{$('importFile').click();});
 $('importFile').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;try{const data=JSON.parse(await file.text());if(!Array.isArray(data.holdings)||!Array.isArray(data.dividends))throw new Error('格式不符');if(!confirm(`匯入會取代${DATA_LABEL}目前的持股與股利資料，確定繼續？`))return;state={holdings:data.holdings,dividends:data.dividends,lastSync:data.lastSync||'',prices:data.prices&&typeof data.prices==='object'?data.prices:{},lastPriceSync:data.lastPriceSync||'',purchases:Array.isArray(data.purchases)?data.purchases:[],sales:Array.isArray(data.sales)?data.sales:[],dividendIncome:data.dividendIncome&&typeof data.dividendIncome==='object'?data.dividendIncome:{},names:data.names&&typeof data.names==='object'?data.names:{},priceHistory:data.priceHistory&&typeof data.priceHistory==='object'?data.priceHistory:{},goal:data.goal&&typeof data.goal==='object'&&(Number.isFinite(Number(data.goal.monthly))&&Number(data.goal.monthly)>0?{monthly:Number(data.goal.monthly)}:(Number.isFinite(Number(data.goal.annual))&&Number(data.goal.annual)>0?{monthly:Math.round(Number(data.goal.annual)/12)}:null)),lastExport:typeof data.lastExport==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(data.lastExport)?data.lastExport:null};save();showConsist();const mn=$('migrateNote');if(mn)mn.remove();toast('備份資料已匯入');}catch{toast('無法匯入：請選擇有效的股息小幫手備份檔');}finally{e.target.value='';}});
-$('clearBtn').addEventListener('click',()=>{if(confirm(`確定清除${DATA_LABEL}裡的全部持股與股利資料？此動作無法復原。`)){state={holdings:[],dividends:[],lastSync:'',prices:{},lastPriceSync:'',purchases:[],sales:[],dividendIncome:{},names:{},priceHistory:{},goal:null,lastExport:null};save();toast('本機資料已清除');}});
+$('clearBtn').addEventListener('click',()=>{if(confirm(`確定清除${DATA_LABEL}裡的全部持股與股利資料？此動作無法復原。`)){state={holdings:[],dividends:[],lastSync:'',prices:{},lastPriceSync:'',purchases:[],sales:[],dividendIncome:{},names:{},priceHistory:{},settings:{},goal:null,lastExport:null};save();toast('本機資料已清除');}});
 let rptBusy=false;let rptLastEnd='';let rptPeriod='today';
 const rptTickers=()=>[...new Set([...(state.purchases||[]).map(p=>String(p.ticker||'').toUpperCase()),...(state.sales||[]).map(s=>String(s.ticker||'').toUpperCase())])].filter(Boolean);
 const rptMoney=v=>v==null||!Number.isFinite(v)?'—':new Intl.NumberFormat('zh-TW',{maximumFractionDigits:0}).format(Math.round(v));
@@ -922,6 +988,7 @@ function showMigration(){
 }
 async function boot(){
   await Storage.ready();
+  initUpdateUI();
   if(Storage.mode==='file'){
     DATA_LABEL=`資料檔(${await dataPath()})`;
     const pv=document.getElementById('privacyNote');
