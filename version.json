@@ -1,9 +1,9 @@
 {
   "html": {
-    "version": "2026-12-15d",
+    "version": "2026-12-15e",
     "url": "https://raw.githubusercontent.com/wor954/dividend-helper-updates/main/dividend-helper.html",
-    "sha256": "f64b637e3b4418c4742555fa5e538bab5bc136163714701c6d443a2d47451182",
-    "notes": "修正:啟動時與資料檔的連線偶爾還沒就緒,被誤判成沒有資料而顯示空畫面(一下有一下沒有)。現在會自動重試直到就緒,就緒前絕不顯示空持股;並記錄啟動診斷供排查。持股資料從未遺失。"
+    "sha256": "2890ba75b01df8f05cc047ddeb7b7c6c59a0b916c6799fa9d3e341b2b660080b",
+    "notes": "調整:「即將入帳」改為只列本月(1號~月底)內要到帳的股利,下個月的到下個月才顯示;「最近一筆預計入帳」卡維持顯示下一筆不受影響。"
   },
   "exe": {
     "version": "2026-12-15",

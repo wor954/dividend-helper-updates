@@ -201,7 +201,7 @@ body{font-variant-numeric:tabular-nums}
     </section>
     <main class="grid">
       <section class="panel wide">
-        <div class="panel-head"><h2>即將入帳</h2><span class="tag" id="upcomingCount">未來 45 天</span></div>
+        <div class="panel-head"><h2>即將入帳</h2><span class="tag" id="upcomingCount">本月</span></div>
         <div id="upcomingList" class="list"></div>
       </section>
       <section class="panel wide" id="flowPanel">
@@ -572,12 +572,13 @@ function render(){
   $('dividendList').innerHTML=Object.keys(byT2).length?Object.keys(byT2).map(k=>byT2[k]).sort((a,b)=>String(b.exDate).localeCompare(String(a.exDate))).map(d=>{const past=d.exDate<todayISO();const cur=Number(state.holdings.find(h=>h.ticker===d.ticker)?.shares||0);const qualified=past&&d.entitled&&Number(d.qualifiedShares)>0?Number(d.qualifiedShares):null;const eligible=qualified??cur;return `<div class="row"><div class="row-main"><div class="row-title">${escapeHtml(nameOf(d.ticker))} <span class="row-sub">${escapeHtml(d.ticker)}</span><span class="status ${d.status==='已公告'?'announced':''}">${escapeHtml(d.status||'預估')}</span>${eligible*Number(d.cashPerShare)>=20000?'<span class="nhi-badge" title="單筆現金股利達 2 萬,可能涉及二代健保補充保費(僅供參考,實際以投保資格為準)">二代健保參考</span>':''}</div><div class="row-sub">除息 ${escapeHtml(d.exDate)} · 發放 ${escapeHtml(d.paymentDate)} · 每股 ${Number(d.cashPerShare)} 元 · ${qualified!=null?`資格股數 ${qualified.toLocaleString('zh-TW')} 股（已確認）`:'按目前持股估算'} · 資料源 ${d.source==='finmind'?'FinMind':'手動'}</div></div><div class="row-actions"><span class="amount">${money(eligible*Number(d.cashPerShare))}</span><button class="button small danger" data-delete-dividend="${escapeHtml(d.id)}">刪除</button></div></div>`}).join(''):'<div class="empty">還沒有股利資料。按上方「⟳ 線上更新」同步後，這裡會顯示每檔最近一次配息。</div>';}
   
   // family-features:即將入帳 / 今年當月已領 / 成本殖利率 / 領息目標 / 備份提醒
-  {const t0=todayISO();const dE=new Date();dE.setDate(dE.getDate()+45);const t1=`${dE.getFullYear()}-${String(dE.getMonth()+1).padStart(2,'0')}-${String(dE.getDate()).padStart(2,'0')}`;
+  // 口徑(2026-12-15 使用者指定):只列本月(1號~月底)內到發放日且尚未入帳的股利;下個月的到下個月才顯示
+  {const t0=todayISO();const nowD=new Date();const t1=`${nowD.getFullYear()}-${String(nowD.getMonth()+1).padStart(2,'0')}-${String(new Date(nowD.getFullYear(),nowD.getMonth()+1,0).getDate()).padStart(2,'0')}`;
    const up=state.dividends.filter(d=>String(d.paymentDate||'')>=t0&&String(d.paymentDate||'')<=t1).sort((a,b)=>String(a.paymentDate).localeCompare(String(b.paymentDate)));
    let upSum=0;
    $('upcomingList').innerHTML=up.length?up.map(d=>{const v=Math.round(divEst(d)*100)/100;upSum+=v;const exPast=String(d.exDate||'')<t0&&d.exDate;const sh=Number((state.holdings.find(h=>h.ticker===d.ticker)||{}).shares)||0;
-    return `<div class=\"rec\"><span class=\"rec-badge ${exPast?'buy':'stop'}\">${exPast?'已除息 · 待發放':'尚未除息'}</span><div class=\"rec-main\"><div class=\"rec-title\">${escapeHtml(nameOf(d.ticker))} <span class=\"row-sub\">${escapeHtml(d.ticker)}</span>${v>=20000?'<span class=\"nhi-badge\" title=\"單筆現金股利達 2 萬,可能涉及二代健保補充保費(僅供參考,實際以投保資格為準)\">二代健保參考</span>':''}</div><div class=\"rec-sub\">發放 ${escapeHtml(d.paymentDate)} · 除息 ${escapeHtml(d.exDate||'—')} · 每股 ${Number(d.cashPerShare)} 元 × ${sh.toLocaleString('zh-TW')} 股</div></div><div class=\"rec-div\"><span class=\"cap\">預估入帳</span><b>${money(v)}</b></div></div>`;}).join(''):'<div class=\"empty\">未來 45 天沒有排定的入帳。按「⟳ 線上更新股利」同步後,這裡會列出即將發放的股利。</div>';
-   $('upcomingCount').textContent=up.length?`未來 45 天 · ${up.length} 筆 · 合計 ${money(Math.round(upSum))}`:'未來 45 天 · 無';}
+    return `<div class=\"rec\"><span class=\"rec-badge ${exPast?'buy':'stop'}\">${exPast?'已除息 · 待發放':'尚未除息'}</span><div class=\"rec-main\"><div class=\"rec-title\">${escapeHtml(nameOf(d.ticker))} <span class=\"row-sub\">${escapeHtml(d.ticker)}</span>${v>=20000?'<span class=\"nhi-badge\" title=\"單筆現金股利達 2 萬,可能涉及二代健保補充保費(僅供參考,實際以投保資格為準)\">二代健保參考</span>':''}</div><div class=\"rec-sub\">發放 ${escapeHtml(d.paymentDate)} · 除息 ${escapeHtml(d.exDate||'—')} · 每股 ${Number(d.cashPerShare)} 元 × ${sh.toLocaleString('zh-TW')} 股</div></div><div class=\"rec-div\"><span class=\"cap\">預估入帳</span><b>${money(v)}</b></div></div>`;}).join(''):'<div class=\"empty\">本月沒有排定入帳的股利。按「⟳ 線上更新股利」同步後,這裡會列出本月內要發放的股利;下個月的會到下個月才顯示。</div>';
+   $('upcomingCount').textContent=up.length?`本月 · ${up.length} 筆 · 合計 ${money(Math.round(upSum))}`:'本月 · 無';}
   {const t0=todayISO(),yr=t0.slice(0,4),mo=t0.slice(0,7);let yS=0,mS=0,cN=0;
    for(const d of state.dividends){const pd=String(d.paymentDate||'');if(!pd||pd>t0||pd.slice(0,4)!==yr)continue;const v=divEst(d);cN++;yS+=v;if(pd.slice(0,7)===mo)mS+=v;}
    $('sumYearDiv').textContent=yS?money(Math.round(yS*100)/100):'—';
@@ -956,7 +957,7 @@ function renderReports(){syncQueryCtl();
     const ends=rptEndsOf(rptPeriod);
     if(!ends.length){today.innerHTML='<p class="hint">沒有可結算的期間資料。</p>';}
     else{const n=ends.length;const ck=rptPeriodKey(todayISO(),rptPeriod);
-      // 預設顯示「已完結」的最近一期:末桶還在当期就往前退一期
+      // 預設顯示「已完結」的最近一期:末桶還在當期就往前退一期
       const i=(n>=2&&ends[n-1].k===ck)?n-2:n-1;const e=ends[i];const prevD=i>0?ends[i-1].d:null;
       const tName=rptPeriod==='weekly'?`${e.k} 起的一週`:rptPeriod==='monthly'?`${+e.k.slice(0,4)}年${+e.k.slice(5)}月報`:`${e.k}年報`;
       today.innerHTML=rptCard(e.d,`${tName} · 截至 ${e.d}`,ax,{prev:prevD,cap:rptPeriod==='weekly'?'較上週':rptPeriod==='monthly'?'較上月':'較上年'});}
