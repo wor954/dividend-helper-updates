@@ -451,7 +451,13 @@ function initUpdateUI(){
     if(act==='dl'){ UPD.dl='downloading';updRender(); let r=null; try{ r=await api.download_update(); }catch(err){}
       if(r&&r.ok){ UPD.dl='';UPD.installed=r.version||'新版';updRender(); }
       else{ UPD.dl='';updRender();toast((r&&r.error)||'下載失敗'); } }
-    else if(act==='reload'){ try{ await api.reload_app(); }catch(err){} }
+    else if(act==='reload'){ let navd=false;
+      try{ const dp=await api.data_path();
+        if(typeof dp==='string'&&dp){ const dir=dp.replace(/[\\\/][^\\\/]*$/,'');
+          const uri='file:///'+dir.replace(/\\/g,'/').split('/').filter(x=>x!=='').map(x=>encodeURIComponent(x).replace(/%3A/gi,':')).join('/')+'/app/'+encodeURIComponent('股息小幫手')+'.html';
+          navd=true; location.href=uri; } }catch(err){}
+      if(!navd){ try{ await api.reload_app(); }catch(err){} }
+      else{ setTimeout(()=>{ try{ api.reload_app(); }catch(err){} },1500); } }
     else if(act==='exe'){ try{ await api.open_download_link('exe'); }catch(err){} }
     else if(act==='retry'){ await updRefresh(true); }
     else if(act==='close'){ $('updateBar').hidden=true; }

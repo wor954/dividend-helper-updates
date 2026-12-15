@@ -1,9 +1,9 @@
 {
   "html": {
-    "version": "2026-12-15b",
+    "version": "2026-12-15c",
     "url": "https://raw.githubusercontent.com/wor954/dividend-helper-updates/main/dividend-helper.html",
-    "sha256": "4d09da786fc4808eaa7329d472a31b2a269eab5cbf838926044b4a575cdb1837",
-    "notes": "獲利報表改版:週/月/年頁簽預設顯示上一期已結算的完整報表(整張卡含收盤都隨結算日走),要看本期用查詢"
+    "sha256": "26acefc7729480ff48dde76e5706d194603c9e9f25dc09da462f15d4cd72478f",
+    "notes": "修正:一鍵更新後重載出現404白頁(更新完成改由頁面自行以正確位址重載,不再依賴舊外殼的壞重載)"
   },
   "exe": {
     "version": "2026-12-15",
