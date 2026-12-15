@@ -1,9 +1,9 @@
 {
   "html": {
-    "version": "2026-12-15c",
+    "version": "2026-12-15d",
     "url": "https://raw.githubusercontent.com/wor954/dividend-helper-updates/main/dividend-helper.html",
-    "sha256": "26acefc7729480ff48dde76e5706d194603c9e9f25dc09da462f15d4cd72478f",
-    "notes": "修正:一鍵更新後重載出現404白頁(更新完成改由頁面自行以正確位址重載,不再依賴舊外殼的壞重載)"
+    "sha256": "f64b637e3b4418c4742555fa5e538bab5bc136163714701c6d443a2d47451182",
+    "notes": "修正:啟動時與資料檔的連線偶爾還沒就緒,被誤判成沒有資料而顯示空畫面(一下有一下沒有)。現在會自動重試直到就緒,就緒前絕不顯示空持股;並記錄啟動診斷供排查。持股資料從未遺失。"
   },
   "exe": {
     "version": "2026-12-15",

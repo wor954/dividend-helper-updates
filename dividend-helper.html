@@ -346,6 +346,18 @@ function mergeOnlineDividends(existing,incoming,successfulTickers){
 }
 
 const KEY = 'dividend-helper-v1';
+// ---- 啟動診斷:橋接呼叫成功/失敗都記一筆(localStorage 診斷鍵,供日後撈取除錯) ----
+function bootLog(msg){ try{ const a=JSON.parse(localStorage.getItem('dhBootLog')||'[]'); a.push(new Date().toISOString().slice(11,23)+' '+msg); localStorage.setItem('dhBootLog', JSON.stringify(a.slice(-300))); }catch(e){} }
+const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
+// 橋接呼叫重試:外殼訊息通道就緒時機每次不同,呼叫失敗必須重試,絕不能當成「檔案不存在」
+async function apiCallRetry(name, tries=15){
+  for(let i=0;i<tries;i++){
+    try{ const r=await window.pywebview.api[name](); bootLog(name+':ok:try'+i); return {ok:true, value:(r==null?null:r)}; }
+    catch(e){ bootLog(name+':err:try'+i+':'+String(e&&e.message||e).slice(0,80)); await sleep(400+i*300); }
+  }
+  return {ok:false};
+}
+const BRIDGE_FAIL='__BRIDGE_FAIL__';
 // ---- 儲存抽象層:桌面外殼(pywebview 橋接)走本機資料檔;瀏覽器環境退回 localStorage ----
 const Storage=(()=>{
   let mode=null; const waiters=[]; const upgraders=[]; let bootLocal=false;
@@ -359,9 +371,9 @@ const Storage=(()=>{
   });
   function startPoll(){
     // 防呆:pywebview 靠外部注入腳本發 pywebviewready,冷啟動注入時機可能錯失這個事件。
-    // 不等事件,主動每 0.6 秒找橋(最多 30 秒),找到即升級並搬資料。
+    // 不等事件,主動每 0.6 秒找橋(最多 120 秒,外殼慢啟動也等得到),找到即升級並搬資料。
     let n=0; const iv=setInterval(()=>{
-      if(++n>50){ clearInterval(iv); return; }
+      if(++n>200){ clearInterval(iv); return; }
       if(window.pywebview&&window.pywebview.api&&mode==='local'){
         clearInterval(iv); setMode('file');
         upgraders.splice(0).forEach(f=>{ try{ f(); }catch(e){} });
@@ -377,7 +389,11 @@ const Storage=(()=>{
     } res(mode); },400); });
   }
   async function loadRaw(){
-    if(await ready()==='file'){ try{ return (await window.pywebview.api.load_data())||null; }catch{ return null; } }
+    if(await ready()==='file'){
+      const r=await apiCallRetry('load_data');
+      if(!r.ok) return BRIDGE_FAIL;
+      return r.value ? r.value : null;
+    }
     return localStorage.getItem(KEY);
   }
   async function saveRaw(s){
@@ -1025,7 +1041,10 @@ async function boot(){
     DATA_LABEL=`資料檔(${await dataPath()})`;
     const pv=document.getElementById('privacyNote');
     if(pv) pv.innerHTML='<b>🔒 股數留在這台電腦</b>不連券商,改動自動保存到'+DATA_LABEL+'。線上更新時只向資料來源查詢股票代號;股數與成本不離開本機。';
-    const raw=await Storage.loadRaw();
+    const raw0=await Storage.loadRaw();
+    let raw=raw0, rt=0;
+    while(raw===BRIDGE_FAIL && rt<10){ rt++; bootLog('boot:retry'+rt); toast(`資料檔連線尚未就緒(${rt}/10),自動重試中…`); await sleep(2000); raw=await Storage.loadRaw(); }
+    if(raw===BRIDGE_FAIL){ bootLog('boot:giveup'); toast('暫時讀不到資料檔:請關閉程式再重開一次。持股仍完整保存著,不會遺失。'); render(); return; }
     if(raw===null){ state=normalizeState(null); render(); showMigration(); return; }
     try{ state=normalizeState(JSON.parse(raw)); }catch{ state=normalizeState(null); toast('資料檔讀取失敗,已以空資料開始(檔案內容未變動)'); }
   } else {
@@ -1036,7 +1055,9 @@ async function boot(){
 }
 async function bridgeLateUpgrade(){
   // 橋遲到:剛才會話曾以瀏覽器模式載入/儲存,現在切回資料檔模式並把資料搬對地方
-  let raw=null; try{ raw=await window.pywebview.api.load_data(); }catch(e){ return; }
+  const r=await apiCallRetry('load_data', 10);
+  if(!r.ok){ bootLog('late:load-fail'); return; }
+  const raw=r.value;
   let fileState=null; if(raw){ try{ fileState=JSON.parse(raw); }catch(e){} }
   const fileHas=!!(fileState&&(fileState.holdings||[]).length);
   const curHas=!!(state&&(state.holdings||[]).length);
