@@ -118,25 +118,29 @@ body{font-variant-numeric:tabular-nums}
     <div><div class="eyebrow">LOCAL DIVIDEND PLANNER</div><h1>股息小幫手</h1><p class="sub">把持股和預計股利整理成每月現金流。</p></div>
     <div class="privacy" id="privacyNote"><b>🔒 股數留在這台電腦</b>不連券商。線上更新時只向資料來源查詢股票代號；股數留在本機。請定期下載備份。</div>
   </header>
-  <div id="updateBar" hidden></div>
-  <div class="toolbar">
-    <details class="data-mgmt">
-      <summary>⚙️ 資料管理 · 危險操作(刪除持股 / 備份 / 清除)</summary>
-      <div class="dm-row">
-        <select id="delHoldingSel" class="input" aria-label="選擇要刪除的持股"></select>
+  <div class="toolbar" style="position:relative">
+    <div style="display:flex;justify-content:flex-end">
+      <button id="menuBtn" class="button small" type="button" aria-haspopup="true" aria-expanded="false">☰ 選單 <span id="menuBadge" hidden style="margin-left:6px;font-size:11px;font-weight:800;color:#fff;background:var(--red,#c92a2a);border-radius:99px;padding:2px 8px">有新版本</span></button>
+    </div>
+    <div id="menuPanel" hidden style="position:absolute;right:0;top:calc(100% + 6px);z-index:60;width:min(430px,94vw);border:1px solid var(--border);border-radius:14px;background:var(--panel);box-shadow:0 10px 28px rgba(15,27,45,.14);padding:12px 14px;display:flex;flex-direction:column;gap:10px">
+      <div id="updateCtl" hidden style="display:flex;flex-direction:column;gap:8px">
+        <div style="font-size:12px;color:var(--muted);display:flex;gap:12px;flex-wrap:wrap;align-items:center"><span id="appVer"></span><label style="display:inline-flex;align-items:center;gap:5px"><input type="checkbox" id="autoChk">自動檢查更新</label></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="chkUpdateBtn" class="button small" type="button">檢查更新</button><button id="restoreBuiltinBtn" class="button small" type="button">回復內建版本</button></div>
+        <div id="updZone" hidden style="border:1px solid #c9a227;border-radius:10px;background:var(--card,#fffdf5);padding:8px 10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px"></div>
+      </div>
+      <div style="border-top:1px dashed var(--border)"></div>
+      <div style="font-size:12px;color:var(--muted);font-weight:700">資料管理 · 危險操作</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <select id="delHoldingSel" class="input" aria-label="選擇要刪除的持股" style="min-width:190px;flex:1"></select>
         <button id="delHoldingBtn" class="button danger" type="button">刪除持股</button>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button id="exportBtn" class="button" type="button">下載備份</button>
         <button id="importBtn" class="button" type="button">匯入備份</button>
         <input id="importFile" type="file" accept="application/json,.json" class="hidden">
         <button id="clearBtn" class="button danger" type="button">清除本機資料</button>
-        <span id="updateCtl" hidden style="display:inline-flex;gap:10px;align-items:center;flex-wrap:wrap;margin-left:auto">
-          <span id="appVer" style="font-size:12px;color:var(--muted)"></span>
-          <label style="font-size:13px;color:var(--muted);display:inline-flex;align-items:center;gap:5px"><input type="checkbox" id="autoChk">自動檢查更新</label>
-          <button id="chkUpdateBtn" class="button" type="button">檢查更新</button>
-          <button id="restoreBuiltinBtn" class="button" type="button">回復內建版本</button>
-        </span>
       </div>
-    </details>
+    </div>
   </div>
   <nav class="view-nav">
     <button id="navHoldings" class="button active" type="button">📋 我的持股</button>
@@ -421,7 +425,7 @@ const UPD={dl:'',installed:''};
 const isDesktopU=()=>!!(window.pywebview&&window.pywebview.api&&window.pywebview.api.get_update_state);
 async function updRefresh(manual){ if(!isDesktopU())return; try{ UPD.g=await window.pywebview.api.get_update_state(); }catch(e){ return; } updRender(manual); }
 function updRender(manual){
-  const g=UPD.g,bar=$('updateBar'); if(!g){ if(bar){bar.hidden=true;bar.innerHTML='';} return; }
+  const g=UPD.g,bar=$('updZone'),badge=$('menuBadge'); if(!g){ if(bar){bar.hidden=true;bar.innerHTML='';} if(badge)badge.hidden=true; return; }
   $('appVer').textContent='HTML '+g.htmlVersion+' · exe '+g.exeVersion;
   $('autoChk').checked=!!g.autoCheck;
   const s=g.state||{};
@@ -439,9 +443,16 @@ function updRender(manual){
     if(s.exe&&s.exe.available) h+='<span style="'+M+'">另有新版程式 '+escapeHtml(s.exe.latest)+'（exe 須手動更換）</span><button data-act="exe" style="'+B+'">到下載頁</button>';
   }
   else if(s.exe&&s.exe.available) h='<b>🆕 發現新版程式 '+escapeHtml(s.exe.latest)+'</b><span style="'+M+'">exe 請手動更換,換檔不會遺失資料</span><button data-act="exe" style="'+B+'">到下載頁</button>';
-  if(!h){ bar.hidden=true; bar.innerHTML=''; if(manual)toast('已是最新版本'); return; }
-  bar.innerHTML='<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 16px;margin-top:10px;border:1px solid #c9a227;border-radius:14px;background:var(--panel,#fffdf5)">'+h+'</div>';
+  if(!h){ bar.hidden=true; bar.innerHTML=''; if(badge)badge.hidden=true; if(manual)toast('已是最新版本'); return; }
+  bar.innerHTML='<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">'+h+'</div>';
   bar.hidden=false;
+  if(badge)badge.hidden=false;
+}
+// ---------- ☰ 選單:收合/展開(點外面或 Esc 關閉) ----------
+{const mb=$('menuBtn'),mp=$('menuPanel');
+ mb.addEventListener('click',e=>{e.stopPropagation();const open=mp.hidden;mp.hidden=!open;mb.setAttribute('aria-expanded',String(open));});
+ document.addEventListener('click',e=>{if(!mp.hidden&&!mp.contains(e.target)&&!mb.contains(e.target)){mp.hidden=true;mb.setAttribute('aria-expanded','false');}});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!mp.hidden){mp.hidden=true;mb.setAttribute('aria-expanded','false');}});
 }
 function initUpdateUI(){
   if(!isDesktopU()){ // 橋可能比頁面慢到:短interval重試,最多約12秒,期間不顯示任何更新元素
@@ -462,7 +473,7 @@ function initUpdateUI(){
     try{ await api.restore_builtin(); }catch(e){}
     UPD.installed='';UPD.dl='';toast('已回復內建版本');setTimeout(()=>updRefresh(),800);
   });
-  $('updateBar').addEventListener('click',async e=>{
+  $('updZone').addEventListener('click',async e=>{
     const act=e.target&&e.target.dataset?e.target.dataset.act:''; if(!act)return;
     if(act==='dl'){ UPD.dl='downloading';updRender(); let r=null; try{ r=await api.download_update(); }catch(err){}
       if(r&&r.ok){ UPD.dl='';UPD.installed=r.version||'新版';updRender(); }
@@ -476,7 +487,7 @@ function initUpdateUI(){
       else{ setTimeout(()=>{ try{ api.reload_app(); }catch(err){} },1500); } }
     else if(act==='exe'){ try{ await api.open_download_link('exe'); }catch(err){} }
     else if(act==='retry'){ await updRefresh(true); }
-    else if(act==='close'){ $('updateBar').hidden=true; }
+    else if(act==='close'){ $('updZone').hidden=true; const bd=$('menuBadge'); if(bd)bd.hidden=true; }
   });
   updRefresh();
   let n=0; const t=setInterval(async()=>{ n++; await updRefresh(); if(n>7||(UPD.g&&UPD.g.state))clearInterval(t); },4000);
