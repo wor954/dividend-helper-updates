@@ -933,8 +933,11 @@ function renderReports(){syncQueryCtl();
     list.innerHTML='';
     const ends=rptEndsOf(rptPeriod);
     if(!ends.length){today.innerHTML='<p class="hint">沒有可結算的期間資料。</p>';}
-    else{const e=ends[ends.length-1];const prevD=ends.length>1?ends[ends.length-2].d:null;
-      today.innerHTML=rptCard(e.d,`${rptPeriod==='weekly'?'本週':rptPeriod==='monthly'?'本月':'本年'} · 截至 ${e.d}`,ax,{prev:prevD,cap:rptPeriod==='weekly'?'較上週':rptPeriod==='monthly'?'較上月':'較上年'});}
+    else{const n=ends.length;const ck=rptPeriodKey(todayISO(),rptPeriod);
+      // 預設顯示「已完結」的最近一期:末桶還在当期就往前退一期
+      const i=(n>=2&&ends[n-1].k===ck)?n-2:n-1;const e=ends[i];const prevD=i>0?ends[i-1].d:null;
+      const tName=rptPeriod==='weekly'?`${e.k} 起的一週`:rptPeriod==='monthly'?`${+e.k.slice(0,4)}年${+e.k.slice(5)}月報`:`${e.k}年報`;
+      today.innerHTML=rptCard(e.d,`${tName} · 截至 ${e.d}`,ax,{prev:prevD,cap:rptPeriod==='weekly'?'較上週':rptPeriod==='monthly'?'較上月':'較上年'});}
   }
 }
 function queryVal(){const m=rptPeriod;

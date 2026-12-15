@@ -1,9 +1,9 @@
 {
   "html": {
-    "version": "2026-12-15",
+    "version": "2026-12-15b",
     "url": "https://raw.githubusercontent.com/wor954/dividend-helper-updates/main/dividend-helper.html",
-    "sha256": "7593de0f5c26b426667afb2067c2b00092a13a454bb0f7aa03a9e93f336d2102",
-    "notes": "修正:啟動早期瀏覽器橋還沒接上就關窗會漏存資料(資料消失);橋遲到會自動改存資料檔並把資料搬回"
+    "sha256": "4d09da786fc4808eaa7329d472a31b2a269eab5cbf838926044b4a575cdb1837",
+    "notes": "獲利報表改版:週/月/年頁簽預設顯示上一期已結算的完整報表(整張卡含收盤都隨結算日走),要看本期用查詢"
   },
   "exe": {
     "version": "2026-12-15",
