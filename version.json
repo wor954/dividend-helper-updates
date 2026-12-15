@@ -1,14 +1,14 @@
 {
   "html": {
-    "version": "2026-12-14c",
+    "version": "2026-12-15",
     "url": "https://raw.githubusercontent.com/wor954/dividend-helper-updates/main/dividend-helper.html",
-    "sha256": "de16e9b2bf5f696d7fdf0d7addb3cb42366968e75073add439b9310253910e86",
-    "notes": "修正:視窗橋遲到會導致持股沒存進資料檔(資料消失);遲到時自動改存資料檔並搬回資料"
+    "sha256": "7593de0f5c26b426667afb2067c2b00092a13a454bb0f7aa03a9e93f336d2102",
+    "notes": "修正:啟動早期瀏覽器橋還沒接上就關窗會漏存資料(資料消失);橋遲到會自動改存資料檔並把資料搬回"
   },
   "exe": {
-    "version": "2026-12-14c",
+    "version": "2026-12-15",
     "url": "https://raw.githubusercontent.com/wor954/dividend-helper-updates/main/股息小幫手.exe",
-    "notes": "同上新版(含存檔目錄固定等防呆)"
+    "notes": "同上;並固定資料檔位置,換版不再遺失資料"
   },
   "updated": "2026-12-15"
 }

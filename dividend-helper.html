@@ -357,10 +357,24 @@ const Storage=(()=>{
     setMode('file');
     if(wasLocal) upgraders.splice(0).forEach(f=>{ try{ f(); }catch(e){} });
   });
+  function startPoll(){
+    // 防呆:pywebview 靠外部注入腳本發 pywebviewready,冷啟動注入時機可能錯失這個事件。
+    // 不等事件,主動每 0.6 秒找橋(最多 30 秒),找到即升級並搬資料。
+    let n=0; const iv=setInterval(()=>{
+      if(++n>50){ clearInterval(iv); return; }
+      if(window.pywebview&&window.pywebview.api&&mode==='local'){
+        clearInterval(iv); setMode('file');
+        upgraders.splice(0).forEach(f=>{ try{ f(); }catch(e){} });
+      }
+    },600);
+  }
   function ready(){
     if(mode) return Promise.resolve(mode);
     if(window.pywebview&&window.pywebview.api){ setMode('file'); return Promise.resolve('file'); }
-    return new Promise(res=>{ waiters.push(res); setTimeout(()=>{ if(!mode){ mode='local'; bootLocal=true; } res(mode); },400); });
+    return new Promise(res=>{ waiters.push(res); setTimeout(()=>{ if(!mode){
+      if(window.pywebview&&window.pywebview.api){ setMode('file'); }
+      else { mode='local'; bootLocal=true; startPoll(); }
+    } res(mode); },400); });
   }
   async function loadRaw(){
     if(await ready()==='file'){ try{ return (await window.pywebview.api.load_data())||null; }catch{ return null; } }
