@@ -1,15 +1,14 @@
 {
-  "updated": "2026-12-14",
   "html": {
-    "version": "2026-12-14b",
+    "version": "2026-12-14c",
     "url": "https://raw.githubusercontent.com/wor954/dividend-helper-updates/main/dividend-helper.html",
-    "sha256": "f3a05bc9b6dc915e59c27d302c1c3b0a7c512e3dae93fb2705ab71c06aa25ec2",
-    "notes": "加入一鍵自動更新:開程式自動提示新版,按「下載更新」即完成;修正更新列延遲出現問題。"
+    "sha256": "de16e9b2bf5f696d7fdf0d7addb3cb42366968e75073add439b9310253910e86",
+    "notes": "修正:視窗橋遲到會導致持股沒存進資料檔(資料消失);遲到時自動改存資料檔並搬回資料"
   },
   "exe": {
-    "version": "2026-12-14b",
-    "url": "https://github.com/wor954/dividend-helper-updates/raw/main/%E8%82%A1%E6%81%AF%E5%B0%8F%E5%B9%AB%E6%89%8B.exe",
-    "sha256": "9c31eab61f0689c5bdedf1f8d8db42d1246de69957d0ef71dfbf08e2fe9daccb",
-    "notes": "內建自動更新功能的版本;之後小更新開程式按一顆鈕即可完成,資料自動沿用。"
-  }
+    "version": "2026-12-14c",
+    "url": "https://raw.githubusercontent.com/wor954/dividend-helper-updates/main/股息小幫手.exe",
+    "notes": "同上新版(含存檔目錄固定等防呆)"
+  },
+  "updated": "2026-12-15"
 }

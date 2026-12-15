@@ -348,12 +348,19 @@ function mergeOnlineDividends(existing,incoming,successfulTickers){
 const KEY = 'dividend-helper-v1';
 // ---- 儲存抽象層:桌面外殼(pywebview 橋接)走本機資料檔;瀏覽器環境退回 localStorage ----
 const Storage=(()=>{
-  let mode=null; const waiters=[];
-  window.addEventListener('pywebviewready',()=>{ if(!mode){ mode='file'; waiters.splice(0).forEach(f=>f(mode)); } });
+  let mode=null; const waiters=[]; const upgraders=[]; let bootLocal=false;
+  function setMode(m){ mode=m; waiters.splice(0).forEach(f=>f(m)); }
+  // 桌面外殼的橋可能比頁面慢(pywebview 會補發 pywebviewready):即使已退回瀏覽器模式,橋遲到也要切回資料檔模式並搬對資料
+  window.addEventListener('pywebviewready',()=>{
+    if(mode==='file')return;
+    const wasLocal=mode==='local';
+    setMode('file');
+    if(wasLocal) upgraders.splice(0).forEach(f=>{ try{ f(); }catch(e){} });
+  });
   function ready(){
     if(mode) return Promise.resolve(mode);
-    if(window.pywebview&&window.pywebview.api){ mode='file'; return Promise.resolve(mode); }
-    return new Promise(res=>{ waiters.push(res); setTimeout(()=>{ if(!mode) mode='local'; res(mode); },400); });
+    if(window.pywebview&&window.pywebview.api){ setMode('file'); return Promise.resolve('file'); }
+    return new Promise(res=>{ waiters.push(res); setTimeout(()=>{ if(!mode){ mode='local'; bootLocal=true; } res(mode); },400); });
   }
   async function loadRaw(){
     if(await ready()==='file'){ try{ return (await window.pywebview.api.load_data())||null; }catch{ return null; } }
@@ -362,7 +369,9 @@ const Storage=(()=>{
   async function saveRaw(s){
     if(mode==='file'){ await window.pywebview.api.save_data(s); } else { localStorage.setItem(KEY,s); }
   }
-  return { ready, loadRaw, saveRaw, get mode(){ return mode; } };
+  return { ready, loadRaw, saveRaw,
+    onLateBridge(f){ if(!bootLocal) upgraders.push(f); else if(mode==='file') setTimeout(f,0); },
+    get mode(){ return mode; } };
 })();
 let DATA_LABEL='這台電腦的瀏覽器';
 let state = normalizeState(null);
@@ -1002,6 +1011,22 @@ async function boot(){
   render();showConsist();
   if(state.holdings.length){syncOnlineDividends();refreshPrices();}fillMissingNames();
 }
+async function bridgeLateUpgrade(){
+  // 橋遲到:剛才會話曾以瀏覽器模式載入/儲存,現在切回資料檔模式並把資料搬對地方
+  let raw=null; try{ raw=await window.pywebview.api.load_data(); }catch(e){ return; }
+  let fileState=null; if(raw){ try{ fileState=JSON.parse(raw); }catch(e){} }
+  const fileHas=!!(fileState&&(fileState.holdings||[]).length);
+  const curHas=!!(state&&(state.holdings||[]).length);
+  DATA_LABEL=`資料檔(${await dataPath()})`;
+  const pv=document.getElementById('privacyNote');
+  if(pv) pv.innerHTML='<b>🔒 股數留在這台電腦</b>不連券商,改動自動保存到'+DATA_LABEL+'。線上更新時只向資料來源查詢股票代號;股數與成本不離開本機。';
+  if(fileHas&&!curHas){ state=normalizeState(fileState); render(); toast('已載入資料檔中的持股資料'); }
+  else if(curHas&&!fileHas){ persist(); toast('畫面上的持股已寫入資料檔'); }
+  else if(fileHas&&curHas){ persist(); toast('持股已寫入資料檔(舊檔案內容保留在備份檔)'); }
+  showConsist();
+  if(state.holdings.length){syncOnlineDividends();refreshPrices();} fillMissingNames();
+}
+Storage.onLateBridge(()=>{ bridgeLateUpgrade(); });
 boot();
 </script>
 </body>
