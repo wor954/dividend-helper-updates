@@ -1,9 +1,9 @@
 {
   "html": {
-    "version": "2026-12-16d",
+    "version": "2026-12-16.V1",
     "url": "https://raw.githubusercontent.com/wor954/dividend-helper-updates/main/dividend-helper.html",
-    "sha256": "5db31a1be0d6a0a180e3e96d68953e764913629697c3803b6df57fcb4aaa0f95",
-    "notes": "新增定期定額：持股頁「＋ 定期定額」建立計畫(標的/每月扣款日/金額/起扣月)，開程式自動補生到期扣款，以扣款日收盤價四捨五入股數、差額退回不計成本；計畫可暫停/編輯/刪除。"
+    "sha256": "e0671e7e3336dacfab3db27ff37da0f313b55a0e189c95be4448d48ea1faa1f1",
+    "notes": "安全性升級：股票名稱全面防注入逃脫、匯入備份逐筆驗證格式(壞紀錄自動略過)、正式版封鎖右鍵選單與開發者工具快捷鍵。"
   },
   "exe": {
     "version": "2026-12-15h",
