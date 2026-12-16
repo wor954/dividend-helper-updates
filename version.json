@@ -1,9 +1,9 @@
 {
   "html": {
-    "version": "2026-12-15f",
+    "version": "2026-12-15g",
     "url": "https://raw.githubusercontent.com/wor954/dividend-helper-updates/main/dividend-helper.html",
-    "sha256": "47fe3f24425977bd8320c551a06227933654c81ee0164c15c1378586f02095c6",
-    "notes": "介面調整:新增右上角「☰ 選單」,把危險操作(刪除持股/備份/匯入/清除)與更新功能(檢查更新/安裝/回復內建版)都收進去;有新版時選單鈕掛「有新版本」徽章,原本標題下的黃色提示條移除,畫面更乾淨。"
+    "sha256": "9d6a37bb8807d50a5f1b3d5c60b2a3e79837caa5b9f69bcee30836383ce633a7",
+    "notes": "介面修正:☰ 選單改為在工具列下方整條展開,把資料往下推,不再覆蓋擋住持股區;修好「裝完仍一直掛有新版本徽章」的問題(裝好或已是最新即隱藏)。"
   },
   "exe": {
     "version": "2026-12-15h",
@@ -11,5 +11,5 @@
     "sha256": "009cedf62d77c30dfbb1d0b98e4ff26b3fc37aa3ca4f7f858fe1332fc86f58be",
     "notes": "外殼修正:啟動前自動清掉上次沒關乾淨殘留的網頁引擎(解決 reopening 卡住無回應);並保留看門狗與啟動診斷 boot_debug.log。建議改用「資料夾版」,首次啟動先跑「解除封鎖.bat」。"
   },
-  "updated": "2026-12-15"
+  "updated": "2026-12-16"
 }

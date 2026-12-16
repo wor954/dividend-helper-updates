@@ -122,7 +122,7 @@ body{font-variant-numeric:tabular-nums}
     <div style="display:flex;justify-content:flex-end">
       <button id="menuBtn" class="button small" type="button" aria-haspopup="true" aria-expanded="false">☰ 選單 <span id="menuBadge" hidden style="margin-left:6px;font-size:11px;font-weight:800;color:#fff;background:var(--red,#c92a2a);border-radius:99px;padding:2px 8px">有新版本</span></button>
     </div>
-    <div id="menuPanel" hidden style="position:absolute;right:0;top:calc(100% + 6px);z-index:60;width:min(430px,94vw);border:1px solid var(--border);border-radius:14px;background:var(--panel);box-shadow:0 10px 28px rgba(15,27,45,.14);padding:12px 14px;display:flex;flex-direction:column;gap:10px">
+    <div id="menuPanel" hidden style="margin-top:10px;width:100%;border:1px solid var(--border);border-radius:14px;background:var(--panel);padding:12px 14px;display:flex;flex-direction:column;gap:10px">
       <div id="updateCtl" hidden style="display:flex;flex-direction:column;gap:8px">
         <div style="font-size:12px;color:var(--muted);display:flex;gap:12px;flex-wrap:wrap;align-items:center"><span id="appVer"></span><label style="display:inline-flex;align-items:center;gap:5px"><input type="checkbox" id="autoChk">自動檢查更新</label></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="chkUpdateBtn" class="button small" type="button">檢查更新</button><button id="restoreBuiltinBtn" class="button small" type="button">回復內建版本</button></div>
@@ -429,6 +429,8 @@ function updRender(manual){
   $('appVer').textContent='HTML '+g.htmlVersion+' · exe '+g.exeVersion;
   $('autoChk').checked=!!g.autoCheck;
   const s=g.state||{};
+  if(s.html&&s.html.available&&s.html.latest===g.htmlVersion) s.html=null;   // 檢查結果過期:本頁已是最新版,不掛徽章
+  if(s.exe&&s.exe.available&&s.exe.latest===g.exeVersion) s.exe=null;        // 同理外殼
   const B='padding:6px 12px;border-radius:9px;border:1px solid var(--border);background:var(--card);cursor:pointer;font-size:13px;font-weight:700';
   const M='font-size:12px;color:var(--muted)';
   let h='';
@@ -446,12 +448,11 @@ function updRender(manual){
   if(!h){ bar.hidden=true; bar.innerHTML=''; if(badge)badge.hidden=true; if(manual)toast('已是最新版本'); return; }
   bar.innerHTML='<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">'+h+'</div>';
   bar.hidden=false;
-  if(badge)badge.hidden=false;
+  if(badge)badge.hidden=!!UPD.installed;   // 已裝好就不掛徽章,避免「一直叫你去更新」
 }
-// ---------- ☰ 選單:收合/展開(點外面或 Esc 關閉) ----------
+// ---------- ☰ 選單:展開時往下推內容(不覆蓋資料);按 ☰ 或 Esc 收合 ----------
 {const mb=$('menuBtn'),mp=$('menuPanel');
- mb.addEventListener('click',e=>{e.stopPropagation();const open=mp.hidden;mp.hidden=!open;mb.setAttribute('aria-expanded',String(open));});
- document.addEventListener('click',e=>{if(!mp.hidden&&!mp.contains(e.target)&&!mb.contains(e.target)){mp.hidden=true;mb.setAttribute('aria-expanded','false');}});
+ mb.addEventListener('click',e=>{const open=mp.hidden;mp.hidden=!open;mb.setAttribute('aria-expanded',String(open));});
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!mp.hidden){mp.hidden=true;mb.setAttribute('aria-expanded','false');}});
 }
 function initUpdateUI(){
