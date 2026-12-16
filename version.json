@@ -1,9 +1,9 @@
 {
   "html": {
-    "version": "2026-12-15g",
+    "version": "2026-12-16c",
     "url": "https://raw.githubusercontent.com/wor954/dividend-helper-updates/main/dividend-helper.html",
-    "sha256": "9d6a37bb8807d50a5f1b3d5c60b2a3e79837caa5b9f69bcee30836383ce633a7",
-    "notes": "介面修正:☰ 選單改為在工具列下方整條展開,把資料往下推,不再覆蓋擋住持股區;修好「裝完仍一直掛有新版本徽章」的問題(裝好或已是最新即隱藏)。"
+    "sha256": "0492b09788e391b5c4df43961542d6432af8d119de04efda04924f477ff7382b",
+    "notes": "持股頁新增「含息均價」與「累計領息」兩欄(均價扣掉已領現金股息,口徑與獲利報表含息一致);☰ 選單維持往下推式不擋資料;裝完新版徽章立即隱藏。"
   },
   "exe": {
     "version": "2026-12-15h",
