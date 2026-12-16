@@ -59,6 +59,9 @@ body{font-variant-numeric:tabular-nums}
 /* 持股列緊湊化:一檔一列 */
 .hk{display:flex;align-items:center;gap:14px;padding:8px 12px}
 .hk-main{flex:1 1 150px;min-width:0}
+#sipPanel.flow-collapsed #sipRows{display:none}
+.sip-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px;background:var(--card)}
+.sip-row .rec-sub{color:var(--muted);font-size:12px;margin-top:2px}
 .hk-grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px 8px;flex:1 1 auto;min-width:0;margin:0;padding:0;border:0}
 .hk-grid>div{min-width:64px}
 .hk-actions{margin:0;flex:0 0 auto}
@@ -160,9 +163,14 @@ body{font-variant-numeric:tabular-nums}
         <p class="hint" id="consistNote" hidden style="margin:0 0 12px"></p>
     <main class="grid">
       <section class="panel wide">
-        <div class="panel-head"><h2>我的持股</h2><div style="display:flex;align-items:center;gap:8px"><button id="addBtn" class="button small primary" type="button">＋ 新增持股</button><button id="sellOpenBtn" class="button small" type="button">－ 賣出持股</button><button id="priceBtn" class="button small" type="button">↻ 更新價格</button><span class="tag">收盤價 · 成本</span></div></div>
+        <div class="panel-head"><h2>我的持股</h2><div style="display:flex;align-items:center;gap:8px"><button id="addBtn" class="button small primary" type="button">＋ 新增持股</button><button id="sellOpenBtn" class="button small" type="button">－ 賣出持股</button><button id="sipBtn" class="button small" type="button">＋ 定期定額</button><button id="priceBtn" class="button small" type="button">↻ 更新價格</button><span class="tag">收盤價 · 成本</span></div></div>
         <p class="hint" id="priceInfo" style="margin:6px 0 0"></p>
         <div id="holdingsList" class="list" style="margin-top:14px"></div>
+      </section>
+      <section class="panel wide" id="sipPanel" hidden>
+        <div class="panel-head"><h2>定期定額</h2><div style="display:flex;align-items:center;gap:8px"><button id="sipToggle" class="button tiny" type="button">收合 ▴</button><button id="sipAddBtn2" class="button small" type="button">＋ 新增計畫</button></div></div>
+        <p class="hint" style="margin:6px 0 10px">開程式時自動補生已到期的扣款：以扣款日（例假日→之前最近交易日）收盤價計算,股數四捨五入到最接近整數,差額退回不計成本、標在紀錄上。刪除計畫不會刪除已生成的買進紀錄。</p>
+        <div id="sipRows" class="list"></div>
       </section>
     </main>
   </div>
@@ -255,6 +263,22 @@ body{font-variant-numeric:tabular-nums}
       <div class="form-actions"><button class="button primary" type="submit">確認賣出</button></div>
     </form>
     <p class="hint">賣出會從持股扣減股數;扣到 0 股時持股自動移除（名稱與歷史紀錄保留）。均採平均成本概念:部分賣出不變更每股均價;累計股利以先買先賣（FIFO）計算,賣出後的除息不計入。</p>
+  </div>
+</div>
+<div id="sipModal" class="modal" hidden>
+  <div class="modal-card">
+    <div class="panel-head"><h2 id="sipModalTitle">新增定期定額</h2><button id="sipModalClose" class="button small" type="button">✕ 關閉</button></div>
+    <form id="sipForm">
+      <div class="form-grid">
+        <div class="field"><label for="sipTicker">股票代號</label><input id="sipTicker" maxlength="12" placeholder="例如 0050" required></div>
+        <div class="field"><label for="sipNamePreview">名稱</label><input id="sipNamePreview" readonly placeholder="自動帶入" tabindex="-1"></div>
+        <div class="field"><label for="sipDay">每月扣款日</label><select id="sipDay"></select></div>
+        <div class="field"><label for="sipAmount">每期金額（元）</label><input id="sipAmount" type="number" min="1" step="any" placeholder="例如 10000" required></div>
+        <div class="field"><label for="sipStart">起扣月份</label><input id="sipStart" type="month" required></div>
+      </div>
+      <div class="form-actions"><button class="button primary" type="submit" id="sipSubmitBtn">建立計畫</button></div>
+    </form>
+    <p class="hint">每月扣款日逢例假日以之前最近交易日收盤價成交；股數四捨五入到最接近整數,與金額的差額退回、不計入成本。29~31 號在短月份自動改該月底。</p>
   </div>
 </div>
 <div id="editModal" class="modal" hidden>
@@ -414,7 +438,7 @@ const $ = (id) => document.getElementById(id);
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
 const money = (value) => 'NT$ ' + new Intl.NumberFormat('zh-TW',{maximumFractionDigits:2}).format(value || 0);
-function normalizeState(v){ try { v=v&&typeof v==='object'?v:{}; return {holdings:Array.isArray(v.holdings)?v.holdings:[],dividends:Array.isArray(v.dividends)?v.dividends:[],lastSync:v.lastSync||'',prices:v.prices&&typeof v.prices==='object'?v.prices:{},lastPriceSync:v.lastPriceSync||'',purchases:Array.isArray(v.purchases)?v.purchases:[],sales:Array.isArray(v.sales)?v.sales:[],dividendIncome:v.dividendIncome&&typeof v.dividendIncome==='object'?v.dividendIncome:{},names:v.names&&typeof v.names==='object'?v.names:{},priceHistory:v.priceHistory&&typeof v.priceHistory==='object'?v.priceHistory:{},settings:v.settings&&typeof v.settings==='object'?v.settings:{},goal:v.goal&&typeof v.goal==='object'&&(Number.isFinite(Number(v.goal.monthly))&&Number(v.goal.monthly)>0?{monthly:Number(v.goal.monthly)}:(Number.isFinite(Number(v.goal.annual))&&Number(v.goal.annual)>0?{monthly:Math.round(Number(v.goal.annual)/12)}:null)),lastExport:typeof v.lastExport==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v.lastExport)?v.lastExport:null}; } catch { return {holdings:[],dividends:[],lastSync:'',prices:{},lastPriceSync:'',purchases:[],sales:[],dividendIncome:{},names:{},priceHistory:{},settings:{},goal:null,lastExport:null}; } }
+function normalizeState(v){ try { v=v&&typeof v==='object'?v:{}; return {holdings:Array.isArray(v.holdings)?v.holdings:[],dividends:Array.isArray(v.dividends)?v.dividends:[],lastSync:v.lastSync||'',prices:v.prices&&typeof v.prices==='object'?v.prices:{},lastPriceSync:v.lastPriceSync||'',purchases:Array.isArray(v.purchases)?v.purchases:[],sales:Array.isArray(v.sales)?v.sales:[],dividendIncome:v.dividendIncome&&typeof v.dividendIncome==='object'?v.dividendIncome:{},names:v.names&&typeof v.names==='object'?v.names:{},priceHistory:v.priceHistory&&typeof v.priceHistory==='object'?v.priceHistory:{},sipPlans:sipNormalizeList(v.sipPlans),settings:v.settings&&typeof v.settings==='object'?v.settings:{},goal:v.goal&&typeof v.goal==='object'&&(Number.isFinite(Number(v.goal.monthly))&&Number(v.goal.monthly)>0?{monthly:Number(v.goal.monthly)}:(Number.isFinite(Number(v.goal.annual))&&Number(v.goal.annual)>0?{monthly:Math.round(Number(v.goal.annual)/12)}:null)),lastExport:typeof v.lastExport==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v.lastExport)?v.lastExport:null}; } catch { return {holdings:[],dividends:[],lastSync:'',prices:{},lastPriceSync:'',purchases:[],sales:[],dividendIncome:{},names:{},priceHistory:{},sipPlans:[],settings:{},goal:null,lastExport:null}; } }
 function nameOf(ticker){ const h=state.holdings.find(x=>x.ticker===ticker); return h?.name || (state.names&&state.names[ticker]) || ticker; }
 let saveSeq=0;
 function persist(){ const seq=++saveSeq; Storage.saveRaw(JSON.stringify(state)).catch(()=>{ setTimeout(()=>{ if(seq!==saveSeq)return; /* 有更新的存檔在跑,舊重試略過,避免以舊快照覆寫新資料 */ Storage.saveRaw(JSON.stringify(state)).catch(()=>toast('存檔失敗:這次變更可能未寫入資料檔,請稍後再做任何操作或下載備份存檔')); },500); }); }
@@ -495,7 +519,7 @@ function initUpdateUI(){
 }
 let ayShowCalc=false;
 $('ayCalcBtn').addEventListener('click',()=>{ayShowCalc=!ayShowCalc;$('ayCalcBtn').textContent=ayShowCalc?'隱藏算法':'顯示算法';render();});
-function render(){
+function render(){renderSipPanel();
   const led=realizedLedger();
   let sumCost=0,sumPl=0,sumMv=0,hasPl=false,hasMv=false;
   for(const h of state.holdings){const c=Number(h.cost);const sh=Number(h.shares)||0;const pr=state.prices&&state.prices[h.ticker]?Number(state.prices[h.ticker].price):null;if(pr!=null&&Number.isFinite(pr)){sumMv+=Math.round(pr*sh);hasMv=true;}if(Number.isFinite(c)&&c>0){sumCost+=Math.round(c*sh);if(pr!=null&&Number.isFinite(pr)){sumPl+=Math.round((pr-c)*sh);hasPl=true;}}}
@@ -542,7 +566,7 @@ function render(){
   const perOf=p=>{const di=incOf(p.ticker);return di&&di.byPurchase?di.byPurchase[buyKey(p)]:null;};
   const recBtns=(type,i)=>`<div class="rec-btns"><button class="button tiny" data-edit-rec="${type}:${i}" type="button">修改</button><button class="button tiny danger" data-del-rec="${type}:${i}" type="button">刪除</button></div>`;
   const money0=v=>new Intl.NumberFormat('zh-TW',{maximumFractionDigits:0}).format(Math.round(v));
-  const buyRow=p=>{const di=incOf(p.ticker);const k=buyKey(p);const tot=di&&di.byPurchase?di.byPurchase[k]:null;const open=di&&di.byOpen?di.byOpen[k]:null;const closed=di&&di.byClosed?di.byClosed[k]:null;const soldSh=di&&di.soldShares?di.soldShares[k]||0:0;const sh=Number(p.shares)||0;let cap='賺得股利',val=tot,stopBadge='',muted='';const hasSplit=di&&(di.byOpen||di.byClosed);if(hasSplit&&soldSh>0&&soldSh>=sh){cap='停息前領到';val=closed??tot;stopBadge='<span class="rec-badge stop">已停息</span>';muted=' muted';}else if(hasSplit&&soldSh>0){cap='剩餘持股股利';val=open;}const unit=p.unitCost!=null&&Number.isFinite(Number(p.unitCost))?`每股 ${Number(p.unitCost).toLocaleString('zh-TW')} 元`:'成本未填';const total=p.total!=null&&Number.isFinite(Number(p.total))?` · 共 ${money0(p.total)} 元`:'';const soldNote=hasSplit&&soldSh>0&&soldSh<sh?` · 已賣 ${soldSh.toLocaleString('zh-TW')} 股`:'';return `<div class="rec"><span class="rec-badge buy">買進</span>${stopBadge}<div class="rec-main"><div class="rec-title">${Number(p.shares).toLocaleString('zh-TW')} 股</div><div class="rec-sub">${unit}${total}${soldNote}</div></div><div class="rec-div"><span class="cap">${cap}</span><b class="${muted.trim()}">${val!=null?money(val):'—'}</b></div>${recBtns('buy',p._i)}</div>`;};
+  const buyRow=p=>{const di=incOf(p.ticker);const k=buyKey(p);const tot=di&&di.byPurchase?di.byPurchase[k]:null;const open=di&&di.byOpen?di.byOpen[k]:null;const closed=di&&di.byClosed?di.byClosed[k]:null;const soldSh=di&&di.soldShares?di.soldShares[k]||0:0;const sh=Number(p.shares)||0;let cap='賺得股利',val=tot,stopBadge='',muted='';const hasSplit=di&&(di.byOpen||di.byClosed);if(hasSplit&&soldSh>0&&soldSh>=sh){cap='停息前領到';val=closed??tot;stopBadge='<span class="rec-badge stop">已停息</span>';muted=' muted';}else if(hasSplit&&soldSh>0){cap='剩餘持股股利';val=open;}const unit=p.unitCost!=null&&Number.isFinite(Number(p.unitCost))?`每股 ${Number(p.unitCost).toLocaleString('zh-TW')} 元`:'成本未填';const total=p.total!=null&&Number.isFinite(Number(p.total))?` · 共 ${money0(p.total)} 元`:'';const soldNote=hasSplit&&soldSh>0&&soldSh<sh?` · 已賣 ${soldSh.toLocaleString('zh-TW')} 股`:'';const sipTag=p.source==='sip'&&p.sipRef?(()=>{const d=Number(p.sipRef.diff)||0;return ` <span class="tag">定期定額${d>0?` · 退回 ${money0(d)} 元`:d<0?` · 多扣 ${money0(-d)} 元`:''}</span>`;})():'';return `<div class="rec"><span class="rec-badge buy">買進</span>${stopBadge}${sipTag}<div class="rec-main"><div class="rec-title">${Number(p.shares).toLocaleString('zh-TW')} 股</div><div class="rec-sub">${unit}${total}${soldNote}</div></div><div class="rec-div"><span class="cap">${cap}</span><b class="${muted.trim()}">${val!=null?money(val):'—'}</b></div>${recBtns('buy',p._i)}</div>`;};
   const sellRow=s=>{const di=incOf(s.ticker);const sKey=s.id||`s-${String(s.date||'')}`;const dv=di&&di.bySell?di.bySell[sKey]:null;const unit=s.unitPrice!=null&&Number.isFinite(Number(s.unitPrice))?`每股 ${Number(s.unitPrice).toLocaleString('zh-TW')} 元`:'價格未填';const total=s.total!=null&&Number.isFinite(Number(s.total))?` · 收入 ${money0(s.total)} 元`:'';const rz=led.bySale[sKey];const gainDiv=rz&&rz.known?`<div class="rec-div"><span class="cap">賣出獲利</span><b class="${rz.gain>=0?'pl-up':'pl-down'}">${rz.gain>=0?'+':'−'}${money0(Math.abs(rz.gain))}${rz.approx?'※':''}</b><div class="rec-sub">均價 ${money0(Math.round(rz.avgCost))}${rz.approx?'（以當日收盤估算）':''}</div></div>`:'';return `<div class="rec"><span class="rec-badge sell">賣出</span><div class="rec-main"><div class="rec-title">${Number(s.shares).toLocaleString('zh-TW')} 股</div><div class="rec-sub">${unit}${total}</div></div><div class="rec-div"><span class="cap">持有期間股利</span><b>${dv!=null?money(dv):'—'}</b></div>${gainDiv}${recBtns('sell',s._i)}</div>`;};
   const eventRow=e=>e.type==='sell'?sellRow(e):buyRow(e);
   const groupHtml=g=>{const buys=g.items.filter(e=>e.type==='buy');const sellList=g.items.filter(e=>e.type==='sell');const netShares=buys.reduce((s,e)=>s+(Number(e.shares)||0),0)-sellList.reduce((s,e)=>s+(Number(e.shares)||0),0);const di=incOf(g.ticker);const sm=splitSums(g.ticker);let brk='';if(sm.split&&sm.closed>0.004&&sm.open>0.004)brk=`（已入袋 ${money0(sm.closed)} · 持續中 ${money0(sm.open)}）`;else if(sm.split&&sm.closed>0.004)brk='（已全數入袋）';const head=`<div class="buy-group-head"><span class="row-title">${escapeHtml(nameOf(g.ticker))} <span class="row-sub">${escapeHtml(g.ticker)}</span></span><span class="buy-group-sum">${buys.length?`合計 ${netShares.toLocaleString('zh-TW')} 股 · `:''}累計股利 <b class="div-inc">${di&&Number.isFinite(Number(di.amount))?money(Number(di.amount)):'—'}</b>${brk}</span></div>`;const dayGroups=[];const dayIndex=new Map();for(const ev of g.items){const k=String(ev.date||'');if(!dayIndex.has(k)){dayIndex.set(k,dayGroups.length);dayGroups.push({date:ev.date,items:[]});}dayGroups[dayIndex.get(k)].items.push(ev);}const body=dayGroups.map(s=>{const buysD=s.items.filter(e=>e.type==='buy');const sellsD=s.items.filter(e=>e.type==='sell');const divs=buysD.map(perOf);const dayDiv=divs.some(v=>v!=null)?Math.round(divs.reduce((a,v)=>a+(v||0),0)*100)/100:null;const dayCost=buysD.reduce((a,p)=>a+(Number.isFinite(Number(p.total))?Number(p.total):0),0);const soldTotal=sellsD.reduce((a,x)=>a+(Number.isFinite(Number(x.total))?Number(x.total):0),0);const stats=sellsD.length&&!buysD.length?`<div class="buy-day-stats">賣出收入 ${soldTotal?money(soldTotal):'—'}</div>`:`<div class="buy-day-stats">配息 ${dayDiv!=null?money(dayDiv):'—'} · 成本 ${dayCost?money(dayCost):'—'}${soldTotal?` · 賣出收入 ${money(soldTotal)}`:''}</div>`;return `<div class="buy-day"><div class="buy-day-head"><span class="bd-caret">▾</span><span>${escapeHtml(s.date||'未填日期')}</span><span class="buy-group-sum">${buysD.length+sellsD.length} 筆</span></div><div class="buy-day-body">${s.items.map(eventRow).join('')}${stats}</div></div>`;}).join('');return `<div class="buy-group">${head}${body}</div>`;};
@@ -726,7 +750,7 @@ $('dividendList').addEventListener('click',e=>{const del=e.target.closest('[data
 $('addBtn').addEventListener('click',()=>{if(!$('bDate').value)$('bDate').value=todayISO();$('addModal').hidden=false;$('bTicker').focus();});
 $('modalClose').addEventListener('click',()=>$('addModal').hidden=true);
 $('addModal').addEventListener('click',e=>{if(e.target===$('addModal'))$('addModal').hidden=true;});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('addModal').hidden)$('addModal').hidden=true;else if(!$('sellModal').hidden)$('sellModal').hidden=true;else if(!$('editModal').hidden)$('editModal').hidden=true;}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('addModal').hidden)$('addModal').hidden=true;else if(!$('sellModal').hidden)$('sellModal').hidden=true;else if(!$('editModal').hidden)$('editModal').hidden=true;else if(!$('sipModal').hidden)$('sipModal').hidden=true;}});
 $('buyForm').addEventListener('submit',e=>{e.preventDefault();const ticker=$('bTicker').value.trim().toUpperCase();const date=$('bDate').value;const shares=Number($('bShares').value);if(!ticker||!Number.isInteger(shares)||shares<=0)return toast('請輸入有效股票代號與正整數股數');if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return toast('請選擇購買日期');const costRaw=$('bCost').value.trim();const mode=$('bCostMode').value==='total'?'total':'unit';let unit=null;if(costRaw!==''){const raw=Number(costRaw);if(!Number.isFinite(raw)||raw<=0)return toast('成本價請填大於 0 的數字，留空代表未填');unit=mode==='total'?raw/shares:raw;}if(!state.purchases)state.purchases=[];state.purchases.push({id:`buy-${Date.now()}-${ticker}`,ticker,date,shares,unitCost:unit!=null?Math.round(unit*10000)/10000:null,total:unit!=null?Math.round(unit*shares*100)/100:null,mode});const found=state.holdings.find(h=>h.ticker===ticker);if(found){const oldShares=Number(found.shares)||0;const oldCost=Number(found.cost)||0;found.shares=oldShares+shares;if(unit!=null){const newCost=oldCost>0?(oldCost*oldShares+unit*shares)/(oldShares+shares):unit;found.cost=Math.round(newCost*10000)/10000;found.costMode=mode;}}else state.holdings.push({ticker,name:'',shares,cost:unit,costMode:unit!=null?mode:'auto'});$('addModal').hidden=true;e.target.reset();save();toast('已新增至持股與購買歷史');if(!found){syncOnlineDividends();fillMissingNames();refreshPrices();}else {syncOnlineDividends(true);refreshPrices(true);}});
 async function syncOnlineDividends(quiet){
   if(!state.holdings.length){if(!quiet)toast('請先新增持股');return;}
@@ -777,7 +801,7 @@ async function refreshPrices(quiet){
   }finally{if(button){button.disabled=false;button.textContent='↻ 更新價格';}}
 }
 $('priceBtn').addEventListener('click',refreshPrices);
-$('syncBtn').addEventListener('click',async()=>{if(!state.holdings.length)return toast('請先新增持股');const sd=await syncOnlineDividends(true)||{good:0,bad:0};const sp=await refreshPrices(true)||{good:0,bad:0};fillMissingNames();const badTot=sd.bad+sp.bad;toast(`⟳ 線上更新完成：股利已更新 ${sd.good} 檔、收盤價 ${sp.good} 檔${badTot?`；${badTot} 檔暫時無資料，保留原有紀錄`:''}`);});
+$('syncBtn').addEventListener('click',async()=>{if(!state.holdings.length)return toast('請先新增持股');const sd=await syncOnlineDividends(true)||{good:0,bad:0};const sp=await refreshPrices(true)||{good:0,bad:0};fillMissingNames();const badTot=sd.bad+sp.bad;sipCatchUp();toast(`⟳ 線上更新完成：股利已更新 ${sd.good} 檔、收盤價 ${sp.good} 檔${badTot?`；${badTot} 檔暫時無資料，保留原有紀錄`:''}`);});
 async function fillMissingNames(){
   const known=new Set();
   for(const h of state.holdings) if(h.name) known.add(String(h.ticker).toUpperCase());
@@ -806,8 +830,8 @@ async function fillMissingNames(){
 }
 $('exportBtn').addEventListener('click',()=>{state.lastExport=todayISO();save();const blob=new Blob([JSON.stringify({version:1,exportedAt:new Date().toISOString(),...state},null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`股息小幫手備份-${todayISO()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);toast('備份檔已下載');});
 $('importBtn').addEventListener('click',()=>{$('importFile').click();});
-$('importFile').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;try{const data=JSON.parse(await file.text());if(!Array.isArray(data.holdings)||!Array.isArray(data.dividends))throw new Error('格式不符');if(!confirm(`匯入會取代${DATA_LABEL}目前的持股與股利資料，確定繼續？`))return;state={holdings:data.holdings,dividends:data.dividends,lastSync:data.lastSync||'',prices:data.prices&&typeof data.prices==='object'?data.prices:{},lastPriceSync:data.lastPriceSync||'',purchases:Array.isArray(data.purchases)?data.purchases:[],sales:Array.isArray(data.sales)?data.sales:[],dividendIncome:data.dividendIncome&&typeof data.dividendIncome==='object'?data.dividendIncome:{},names:data.names&&typeof data.names==='object'?data.names:{},priceHistory:data.priceHistory&&typeof data.priceHistory==='object'?data.priceHistory:{},goal:data.goal&&typeof data.goal==='object'&&(Number.isFinite(Number(data.goal.monthly))&&Number(data.goal.monthly)>0?{monthly:Number(data.goal.monthly)}:(Number.isFinite(Number(data.goal.annual))&&Number(data.goal.annual)>0?{monthly:Math.round(Number(data.goal.annual)/12)}:null)),lastExport:typeof data.lastExport==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(data.lastExport)?data.lastExport:null};save();showConsist();const mn=$('migrateNote');if(mn)mn.remove();toast('備份資料已匯入');}catch{toast('無法匯入：請選擇有效的股息小幫手備份檔');}finally{e.target.value='';}});
-$('clearBtn').addEventListener('click',()=>{if(confirm(`確定清除${DATA_LABEL}裡的全部持股與股利資料？此動作無法復原。`)){state={holdings:[],dividends:[],lastSync:'',prices:{},lastPriceSync:'',purchases:[],sales:[],dividendIncome:{},names:{},priceHistory:{},settings:{},goal:null,lastExport:null};save();toast('本機資料已清除');}});
+$('importFile').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;try{const data=JSON.parse(await file.text());if(!Array.isArray(data.holdings)||!Array.isArray(data.dividends))throw new Error('格式不符');if(!confirm(`匯入會取代${DATA_LABEL}目前的持股與股利資料，確定繼續？`))return;state={holdings:data.holdings,dividends:data.dividends,lastSync:data.lastSync||'',prices:data.prices&&typeof data.prices==='object'?data.prices:{},lastPriceSync:data.lastPriceSync||'',purchases:Array.isArray(data.purchases)?data.purchases:[],sales:Array.isArray(data.sales)?data.sales:[],dividendIncome:data.dividendIncome&&typeof data.dividendIncome==='object'?data.dividendIncome:{},names:data.names&&typeof data.names==='object'?data.names:{},priceHistory:data.priceHistory&&typeof data.priceHistory==='object'?data.priceHistory:{},sipPlans:sipNormalizeList(data.sipPlans),goal:data.goal&&typeof data.goal==='object'&&(Number.isFinite(Number(data.goal.monthly))&&Number(data.goal.monthly)>0?{monthly:Number(data.goal.monthly)}:(Number.isFinite(Number(data.goal.annual))&&Number(data.goal.annual)>0?{monthly:Math.round(Number(data.goal.annual)/12)}:null)),lastExport:typeof data.lastExport==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(data.lastExport)?data.lastExport:null};save();showConsist();const mn=$('migrateNote');if(mn)mn.remove();toast('備份資料已匯入');}catch{toast('無法匯入：請選擇有效的股息小幫手備份檔');}finally{e.target.value='';}});
+$('clearBtn').addEventListener('click',()=>{if(confirm(`確定清除${DATA_LABEL}裡的全部持股與股利資料？此動作無法復原。`)){state={holdings:[],dividends:[],lastSync:'',prices:{},lastPriceSync:'',purchases:[],sales:[],dividendIncome:{},names:{},priceHistory:{},sipPlans:[],settings:{},goal:null,lastExport:null};save();toast('本機資料已清除');}});
 let rptBusy=false;let rptLastEnd='';let rptPeriod='today';
 const rptTickers=()=>[...new Set([...(state.purchases||[]).map(p=>String(p.ticker||'').toUpperCase()),...(state.sales||[]).map(s=>String(s.ticker||'').toUpperCase())])].filter(Boolean);
 const rptMoney=v=>v==null||!Number.isFinite(v)?'—':new Intl.NumberFormat('zh-TW',{maximumFractionDigits:0}).format(Math.round(v));
@@ -1063,9 +1087,122 @@ async function boot(){
   } else {
     try{ state=normalizeState(JSON.parse(localStorage.getItem(KEY)||'null')); }catch{ state=normalizeState(null); }
   }
-  render();showConsist();
+  render();showConsist();sipCatchUp();
   if(state.holdings.length){syncOnlineDividends();refreshPrices();}fillMissingNames();
 }
+
+// ---------- 定期定額 (add-sip-plans) ----------
+function sipNormalizeList(arr){
+  if(!Array.isArray(arr))return[];const out=[];
+  for(const p of arr){
+    if(!p||typeof p!=='object')continue;
+    const ticker=String(p.ticker||'').trim().toUpperCase();
+    const day=Math.floor(Number(p.dayOfMonth));const amt=Number(p.amount);
+    if(!ticker||!(day>=1&&day<=31)||!Number.isFinite(amt)||amt<=0||!/^\d{4}-\d{2}$/.test(String(p.startMonth||'')))continue;
+    out.push({id:String(p.id||('sip-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6))),ticker,dayOfMonth:day,amount:amt,startMonth:String(p.startMonth),paused:!!p.paused,created:String(p.created||''),genPeriods:Array.isArray(p.genPeriods)?p.genPeriods.map(String):[]});
+  }
+  return out;
+}
+function sipMonthList(a,b){const out=[];let[sy,sm]=String(a).split('-').map(Number);const[ey,em]=String(b).split('-').map(Number);if(!Number.isFinite(sy)||!Number.isFinite(ey)||sy<=0||ey<=0||sm<1||sm>12||em<1||em>12)return out;while(sy*12+sm<=ey*12+em){out.push(`${String(sy).padStart(4,'0')}-${String(sm).padStart(2,'0')}`);sm++;if(sm>12){sm=1;sy++;}if(out.length>600)break;}return out;}
+function sipDueDate(plan,ym){const[y,m]=String(ym).split('-').map(Number);const last=new Date(y,m,0).getDate();return `${ym}-${String(Math.min(plan.dayOfMonth,last)).padStart(2,'0')}`;}
+async function ensureSipPriceHistory(T){
+  const today=todayISO();if(!state.priceHistory)state.priceHistory={};
+  const c=state.priceHistory[T];if(c&&Array.isArray(c.rows)&&c.rows.length&&c.fetchedAt===today)return true;
+  const plan=(state.sipPlans||[]).find(p=>String(p.ticker||'').toUpperCase()===T);
+  const from=(state.purchases||[]).filter(p=>String(p.ticker||'').toUpperCase()===T&&p.date).reduce((m,p)=>!m||p.date<m?p.date:m,'')||(plan?plan.startMonth+'-01':today.slice(0,7)+'-01');
+  try{
+    const res=await fetch(`https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockPrice&data_id=${encodeURIComponent(T)}&start_date=${from}`,{cache:'no-store'});
+    if(!res.ok)return false;const payload=await res.json();if(payload.status!==200||!Array.isArray(payload.data))return false;
+    const rows=payload.data.map(r=>({d:String(r.date).slice(0,10),c:Number(r.close)})).filter(r=>/^\d{4}-\d{2}-\d{2}$/.test(r.d)&&Number.isFinite(r.c)&&r.c>0).sort((a,b)=>a.d<b.d?-1:1);
+    if(!rows.length)return false;state.priceHistory[T]={rows,fetchedAt:today};return true;
+  }catch{return false;}
+}
+async function sipCatchUp(silent){
+  const plans=(state.sipPlans||[]).filter(p=>!p.paused);if(!plans.length)return;
+  const today=todayISO(),nowYm=today.slice(0,7);let changed=false,generated=0;const touched=new Set();
+  for(const plan of plans){
+    const T=String(plan.ticker).toUpperCase();
+    const ph=(state.priceHistory||{})[T];
+    if(!ph||!Array.isArray(ph.rows)||!ph.rows.length){const ok=await ensureSipPriceHistory(T);if(!ok)continue;}
+    for(const ym of sipMonthList(plan.startMonth,nowYm)){
+      if(plan.genPeriods.includes(ym))continue;
+      const due=sipDueDate(plan,ym);if(due>today)continue;
+      const price=rptCloseOn(T,due);if(price==null)continue;
+      const shares=Math.round(plan.amount/price);
+      if(!(shares>0)){plan.genPeriods.push(ym);changed=true;continue;}
+      const total=Math.round(shares*price*100)/100;
+      if(!Array.isArray(state.purchases))state.purchases=[];
+      state.purchases.push({id:`buy-${Date.now()}-${T}-sip`,ticker:T,date:due,shares,unitCost:Math.round(price*10000)/10000,total,mode:'unit',source:'sip',sipRef:{planId:plan.id,period:ym,amount:plan.amount,diff:Math.round((plan.amount-total)*100)/100}});
+      plan.genPeriods.push(ym);touched.add(T);changed=true;generated++;
+    }
+  }
+  if(!changed)return;
+  for(const T of touched)recomputeTickerHolding(T);
+  save();render();
+  for(const T of touched){try{await recomputeTickerIncome(T);}catch(e){}}
+  save();render();
+  if(generated&&!silent)toast(`定期定額：已自動生成 ${generated} 筆買進紀錄`);
+}
+let sipCollapsed=false;try{sipCollapsed=localStorage.getItem('dh-sip-collapsed')==='1';}catch(e){}
+let sipEditId=null;
+function renderSipPanel(){
+  const sec=$('sipPanel');if(!sec)return;const plans=(typeof state!=='undefined'&&state.sipPlans)||[];
+  sec.hidden=!plans.length;if(!plans.length)return;
+  sec.classList.toggle('flow-collapsed',sipCollapsed);const tg=$('sipToggle');if(tg)tg.textContent=sipCollapsed?'展開 ▾':'收合 ▴';
+  const cnt=id=>(state.purchases||[]).filter(x=>x&&x.sipRef&&x.sipRef.planId===id).length;
+  $('sipRows').innerHTML=plans.map(p=>{const T=String(p.ticker).toUpperCase();
+    return `<div class="sip-row"><div><b>${escapeHtml(nameOf(T))} <span class="row-sub">${escapeHtml(T)}</span></b><div class="rec-sub">每月 ${p.dayOfMonth} 號 · 每期 ${Number(p.amount).toLocaleString('zh-TW')} 元 · ${escapeHtml(p.startMonth)} 起扣 · 已生成 ${cnt(p.id)} 筆</div></div><div style="display:flex;gap:6px;align-items:center;flex:none"><span class="tag">${p.paused?'暫停中':'進行中'}</span><button class="button tiny" data-sip-toggle-plan="${escapeHtml(p.id)}" type="button">${p.paused?'恢復':'暫停'}</button><button class="button tiny" data-sip-edit="${escapeHtml(p.id)}" type="button">編輯</button><button class="button tiny danger" data-sip-del="${escapeHtml(p.id)}" type="button">刪除</button></div></div>`;}).join('');
+}
+function openSipModal(plan){
+  sipEditId=plan?plan.id:null;
+  $('sipModalTitle').textContent=plan?'編輯定期定額':'新增定期定額';
+  $('sipSubmitBtn').textContent=plan?'儲存變更':'建立計畫';
+  $('sipTicker').value=plan?plan.ticker:'';$('sipTicker').disabled=!!plan;
+  $('sipNamePreview').value=plan?nameOf(String(plan.ticker).toUpperCase()):'';
+  $('sipDay').value=String(plan?plan.dayOfMonth:20);
+  $('sipAmount').value=plan?plan.amount:'';
+  const nd=new Date();nd.setDate(1);nd.setMonth(nd.getMonth()+1);
+  $('sipStart').value=plan?plan.startMonth:`${nd.getFullYear()}-${String(nd.getMonth()+1).padStart(2,'0')}`;
+  $('sipModal').hidden=false;$('sipTicker').focus();
+}
+$('sipDay').innerHTML=Array.from({length:31},(_,i)=>`<option value="${i+1}">每月 ${i+1} 號</option>`).join('');
+$('sipBtn').addEventListener('click',()=>openSipModal(null));
+$('sipAddBtn2').addEventListener('click',()=>openSipModal(null));
+$('sipModalClose').addEventListener('click',()=>$('sipModal').hidden=true);
+$('sipModal').addEventListener('click',e=>{if(e.target===$('sipModal'))$('sipModal').hidden=true;});
+$('sipTicker').addEventListener('input',()=>{const T=$('sipTicker').value.trim().toUpperCase();$('sipNamePreview').value=T?nameOf(T):'';});
+$('sipForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const T=$('sipTicker').value.trim().toUpperCase();
+  const day=Number($('sipDay').value),amt=Number($('sipAmount').value),start=$('sipStart').value;
+  const wasEdit=!!sipEditId;
+  if(!/^[0-9A-Z]{4,6}$/.test(T))return toast('請輸入 4~6 位股票代號');
+  if(!(day>=1&&day<=31))return toast('請選擇每月扣款日');
+  if(!Number.isFinite(amt)||amt<=0)return toast('請輸入大於 0 的每期金額');
+  if(!/^\d{4}-\d{2}$/.test(start))return toast('請選擇起扣月份');
+  if(!state.names)state.names={};state.names[T]=nameOf(T);
+  if(wasEdit){const p=(state.sipPlans||[]).find(x=>x.id===sipEditId);if(p){p.dayOfMonth=day;p.amount=amt;p.startMonth=start;}}
+  else{if(!Array.isArray(state.sipPlans))state.sipPlans=[];state.sipPlans.push({id:'sip-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),ticker:T,dayOfMonth:day,amount:amt,startMonth:start,paused:false,created:todayISO(),genPeriods:[]});}
+  $('sipModal').hidden=true;sipEditId=null;save();renderSipPanel();sipCatchUp();toast(wasEdit?'計畫已更新，從下一期適用':'定期定額計畫已建立');
+});
+$('sipToggle').addEventListener('click',()=>{sipCollapsed=!sipCollapsed;try{localStorage.setItem('dh-sip-collapsed',sipCollapsed?'1':'0');}catch(e){}renderSipPanel();});
+$('sipRows').addEventListener('click',e=>{
+  const tg=e.target.closest('[data-sip-toggle-plan]');const ed=e.target.closest('[data-sip-edit]');const dl=e.target.closest('[data-sip-del]');
+  const find=id=>(state.sipPlans||[]).find(x=>x.id===id);
+  if(tg){const p=find(tg.dataset.sipTogglePlan);if(!p)return;
+    if(p.paused){p.paused=false;
+      const today2=todayISO(),nowYm2=today2.slice(0,7);
+      for(const ym of sipMonthList(p.startMonth,nowYm2)){if(ym>=nowYm2)break;if(!p.genPeriods.includes(ym)&&sipDueDate(p,ym)<=today2)p.genPeriods.push(ym);}
+      toast('已恢復：暫停期間的月份跳過,之後照每月扣款');
+    }else p.paused=true;
+    save();renderSipPanel();return;}
+  if(ed){const p=find(ed.dataset.sipEdit);if(p)openSipModal(p);return;}
+  if(dl){const p=find(dl.dataset.sipDel);if(!p)return;
+    const n=(state.purchases||[]).filter(x=>x&&x.sipRef&&x.sipRef.planId===p.id).length;
+    if(!confirm(`刪除「${nameOf(String(p.ticker).toUpperCase())} ${p.ticker}」的定期定額計畫？已生成的 ${n} 筆買進紀錄會保留（要改紀錄請到購買歷史頁）。`))return;
+    state.sipPlans=(state.sipPlans||[]).filter(x=>x!==p);save();renderSipPanel();toast('計畫已刪除（買進紀錄保留）');}
+});
+
 async function bridgeLateUpgrade(){
   // 橋遲到:剛才會話曾以瀏覽器模式載入/儲存,現在切回資料檔模式並把資料搬對地方
   const r=await apiCallRetry('load_data', 10);

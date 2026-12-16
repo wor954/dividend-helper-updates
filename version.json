@@ -1,9 +1,9 @@
 {
   "html": {
-    "version": "2026-12-16c",
+    "version": "2026-12-16d",
     "url": "https://raw.githubusercontent.com/wor954/dividend-helper-updates/main/dividend-helper.html",
-    "sha256": "0492b09788e391b5c4df43961542d6432af8d119de04efda04924f477ff7382b",
-    "notes": "持股頁新增「含息均價」與「累計領息」兩欄(均價扣掉已領現金股息,口徑與獲利報表含息一致);☰ 選單維持往下推式不擋資料;裝完新版徽章立即隱藏。"
+    "sha256": "5db31a1be0d6a0a180e3e96d68953e764913629697c3803b6df57fcb4aaa0f95",
+    "notes": "新增定期定額：持股頁「＋ 定期定額」建立計畫(標的/每月扣款日/金額/起扣月)，開程式自動補生到期扣款，以扣款日收盤價四捨五入股數、差額退回不計成本；計畫可暫停/編輯/刪除。"
   },
   "exe": {
     "version": "2026-12-15h",
