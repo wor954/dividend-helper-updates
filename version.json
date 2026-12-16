@@ -6,10 +6,10 @@
     "notes": "介面調整:新增右上角「☰ 選單」,把危險操作(刪除持股/備份/匯入/清除)與更新功能(檢查更新/安裝/回復內建版)都收進去;有新版時選單鈕掛「有新版本」徽章,原本標題下的黃色提示條移除,畫面更乾淨。"
   },
   "exe": {
-    "version": "2026-12-15g",
+    "version": "2026-12-15h",
     "url": "https://raw.githubusercontent.com/wor954/dividend-helper-updates/main/股息小幫手.exe",
-    "sha256": "a832c9173d49939cb9793ef827fe661b5fc7801850bedf2781887b187faa893e",
-    "notes": "外殼修正:冷啟動橋接競態(持股一下有一下沒有)加看門狗—頁面沒資料自動重載補救;並新增啟動診斷日誌 boot_debug.log。另有「資料夾版」啟動免解壓、秒開,適合慢電腦,向助手索取 zip。"
+    "sha256": "009cedf62d77c30dfbb1d0b98e4ff26b3fc37aa3ca4f7f858fe1332fc86f58be",
+    "notes": "外殼修正:啟動前自動清掉上次沒關乾淨殘留的網頁引擎(解決 reopening 卡住無回應);並保留看門狗與啟動診斷 boot_debug.log。建議改用「資料夾版」,首次啟動先跑「解除封鎖.bat」。"
   },
   "updated": "2026-12-15"
 }
