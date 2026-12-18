@@ -161,6 +161,7 @@ body{font-variant-numeric:tabular-nums}
             <div class="metric"><div class="metric-label">未實現損益</div><div id="sumPl" class="metric-value">—</div><div id="sumPlFoot" class="metric-foot">市值 − 成本</div></div>
       </section>
         <p class="hint" id="consistNote" hidden style="margin:0 0 12px"></p>
+        <p class="hint" id="splitNote" hidden style="margin:0 0 12px"></p>
     <main class="grid">
       <section class="panel wide">
         <div class="panel-head"><h2>我的持股</h2><div style="display:flex;align-items:center;gap:8px"><button id="addBtn" class="button small primary" type="button">＋ 新增持股</button><button id="sellOpenBtn" class="button small" type="button">－ 賣出持股</button><button id="sipBtn" class="button small" type="button">＋ 定期定額</button><button id="priceBtn" class="button small" type="button">↻ 更新價格</button><span class="tag">收盤價 · 成本</span></div></div>
@@ -265,6 +266,34 @@ body{font-variant-numeric:tabular-nums}
     <p class="hint">賣出會從持股扣減股數;扣到 0 股時持股自動移除（名稱與歷史紀錄保留）。均採平均成本概念:部分賣出不變更每股均價;累計股利以先買先賣（FIFO）計算,賣出後的除息不計入。</p>
   </div>
 </div>
+<div id="splitModal" class="modal" hidden>
+  <div class="modal-card">
+    <div class="panel-head"><h2>登記拆股／減資</h2><button id="splitModalClose" class="button tiny" type="button">✕</button></div>
+    <p class="hint">會把這檔<b>生效日之前</b>的買賣紀錄自動換算（股數×倍率、單價÷倍率）；之後的紀錄不動；刪除此事件即還原原值。參考價可照抄公告／主管機關公告。</p>
+    <form id="splitForm">
+      <label>股票代號<input id="splitTicker" readonly></label>
+      <label>生效日期<input id="splitDate" type="date"></label>
+      <label>事件類型<select id="splitKind"><option value="split">分割（如 1 拆 5）</option><option value="reverse">反分割（如 4 合 1）</option><option value="parChange">面額變更</option><option value="etfReduction">ETF 贖回減資</option></select></label>
+      <div id="splitPriceRow" style="display:flex;gap:8px">
+        <label>拆前參考價<input id="splitBefore" type="number" step="0.01" min="0" placeholder="如 117.8"></label>
+        <label>拆後參考價<input id="splitAfter" type="number" step="0.01" min="0" placeholder="如 23.56"></label>
+      </div>
+      <div id="splitCutRow" hidden style="display:flex;gap:8px">
+        <label>每單位退還現金（元）<input id="splitCash" type="number" step="0.01" min="0"></label>
+        <label>減少單位 %<input id="splitCut" type="number" step="0.1" min="0" max="99"></label>
+      </div>
+      <p class="hint" id="splitRatioPrev"></p>
+      <button class="button primary" type="submit">登記並自動換算</button>
+    </form>
+  </div>
+</div>
+<div id="splitAskModal" class="modal" hidden>
+  <div class="modal-card">
+    <div class="panel-head"><h2>偵測到拆股／股本變更</h2><div style="display:flex;gap:6px"><button id="splitAskLater" class="button tiny" type="button">稍後再說</button><button id="splitAskClose" class="button tiny" type="button">✕</button></div></div>
+    <p class="hint">以下事件由官方資料自動偵測，<b>尚未改到任何紀錄</b>。按「確認換算」才會換算生效日前的買賣紀錄（登記後可一鍵還原）；按「忽略這筆」則不再提示。</p>
+    <div id="splitAskBody"></div>
+  </div>
+</div>
 <div id="sipModal" class="modal" hidden>
   <div class="modal-card">
     <div class="panel-head"><h2 id="sipModalTitle">新增定期定額</h2><button id="sipModalClose" class="button small" type="button">✕ 關閉</button></div>
@@ -355,7 +384,7 @@ function computePastDividendIncome(rows,ticker,today){
   for(const row of rows||[]){
     const exDate=String(row.CashExDividendTradingDate||'');
     const payDate=String(row.CashDividendPaymentDate||'');
-    const cash=parseAmount(row.CashEarningsDistribution)+parseAmount(row.CashStatutorySurplus);
+    const cash=(parseAmount(row.CashEarningsDistribution)+parseAmount(row.CashStatutorySurplus))/splitFactor(T,String(row.CashExDividendTradingDate||''));
     if(!/^\d{4}-\d{2}-\d{2}$/.test(exDate)||!/^\d{4}-\d{2}-\d{2}$/.test(payDate)||payDate>today||!Number.isFinite(cash)||cash<=0)continue;
     if(buys.length){for(const po of portions){if(po.start<exDate&&(po.end==null||exDate<=po.end)){const amt=po.shares*cash;if(amt>0){const k=po.key;per[k]=(per[k]||0)+amt;if(po.end==null)perOpen[k]=(perOpen[k]||0)+amt;else perClosed[k]=(perClosed[k]||0)+amt;if(po.sellId)perSell[po.sellId]=(perSell[po.sellId]||0)+amt;sum+=amt;}}}}
     else{sum+=fallbackShares*cash;}
@@ -363,7 +392,7 @@ function computePastDividendIncome(rows,ticker,today){
   for(const po of portions){if(po.end!=null)soldSh[po.key]=(soldSh[po.key]||0)+po.shares;}
   return {amount:Math.round(sum*100)/100,byPurchase:per,bySell:perSell,byOpen:perOpen,byClosed:perClosed,soldShares:soldSh};
 }
-function per365FromRows(rows,today){const f=new Date(today+'T00:00:00');f.setDate(f.getDate()-365);const fromISO=`${f.getFullYear()}-${String(f.getMonth()+1).padStart(2,'0')}-${String(f.getDate()).padStart(2,'0')}`;let sum=0;for(const r of rows||[]){const ex=String(r.CashExDividendTradingDate||'');if(/^\d{4}-\d{2}-\d{2}$/.test(ex)&&ex>fromISO&&ex<=today){const v=(Number(r.CashEarningsDistribution)||0)+(Number(r.CashStatutorySurplus)||0);if(Number.isFinite(v))sum+=v;}}return Math.round(sum*10000)/10000;}
+function per365FromRows(rows,today,t){const f=new Date(today+'T00:00:00');f.setDate(f.getDate()-365);const fromISO=`${f.getFullYear()}-${String(f.getMonth()+1).padStart(2,'0')}-${String(f.getDate()).padStart(2,'0')}`;let sum=0;for(const r of rows||[]){const ex=String(r.CashExDividendTradingDate||'');if(/^\d{4}-\d{2}-\d{2}$/.test(ex)&&ex>fromISO&&ex<=today){const v=(Number(r.CashEarningsDistribution)||0)+(Number(r.CashStatutorySurplus)||0);if(Number.isFinite(v))sum+=v/splitFactor(t,String(r.CashExDividendTradingDate||''));}}return Math.round(sum*10000)/10000;}
 function mergeOnlineDividends(existing,incoming,successfulTickers){
   const successful=new Set((successfulTickers||[]).map(t=>String(t).toUpperCase()));
   const incomingByKey=new Map((incoming||[]).map(item=>[`${String(item.ticker).toUpperCase()}|${item.exDate}`,item]));
@@ -438,7 +467,7 @@ const $ = (id) => document.getElementById(id);
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
 const money = (value) => 'NT$ ' + new Intl.NumberFormat('zh-TW',{maximumFractionDigits:2}).format(value || 0);
-function normalizeState(v){ try { v=v&&typeof v==='object'?v:{}; return {holdings:Array.isArray(v.holdings)?v.holdings:[],dividends:Array.isArray(v.dividends)?v.dividends:[],lastSync:v.lastSync||'',prices:v.prices&&typeof v.prices==='object'?v.prices:{},lastPriceSync:v.lastPriceSync||'',purchases:Array.isArray(v.purchases)?v.purchases:[],sales:Array.isArray(v.sales)?v.sales:[],dividendIncome:v.dividendIncome&&typeof v.dividendIncome==='object'?v.dividendIncome:{},names:v.names&&typeof v.names==='object'?v.names:{},priceHistory:v.priceHistory&&typeof v.priceHistory==='object'?v.priceHistory:{},sipPlans:sipNormalizeList(v.sipPlans),settings:v.settings&&typeof v.settings==='object'?v.settings:{},goal:v.goal&&typeof v.goal==='object'&&(Number.isFinite(Number(v.goal.monthly))&&Number(v.goal.monthly)>0?{monthly:Number(v.goal.monthly)}:(Number.isFinite(Number(v.goal.annual))&&Number(v.goal.annual)>0?{monthly:Math.round(Number(v.goal.annual)/12)}:null)),lastExport:typeof v.lastExport==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v.lastExport)?v.lastExport:null}; } catch { return {holdings:[],dividends:[],lastSync:'',prices:{},lastPriceSync:'',purchases:[],sales:[],dividendIncome:{},names:{},priceHistory:{},sipPlans:[],settings:{},goal:null,lastExport:null}; } }
+function normalizeState(v){ try { v=v&&typeof v==='object'?v:{}; return {holdings:Array.isArray(v.holdings)?v.holdings:[],dividends:Array.isArray(v.dividends)?v.dividends:[],lastSync:v.lastSync||'',prices:v.prices&&typeof v.prices==='object'?v.prices:{},lastPriceSync:v.lastPriceSync||'',purchases:Array.isArray(v.purchases)?v.purchases:[],sales:Array.isArray(v.sales)?v.sales:[],dividendIncome:v.dividendIncome&&typeof v.dividendIncome==='object'?v.dividendIncome:{},names:v.names&&typeof v.names==='object'?v.names:{},priceHistory:v.priceHistory&&typeof v.priceHistory==='object'?v.priceHistory:{},sipPlans:sipNormalizeList(v.sipPlans),splitEvents:Array.isArray(v.splitEvents)?v.splitEvents.slice(0,500):[],splitIgnored:Array.isArray(v.splitIgnored)?v.splitIgnored.filter(x=>typeof x==='string').slice(0,1000):[],settings:v.settings&&typeof v.settings==='object'?v.settings:{},goal:v.goal&&typeof v.goal==='object'&&(Number.isFinite(Number(v.goal.monthly))&&Number(v.goal.monthly)>0?{monthly:Number(v.goal.monthly)}:(Number.isFinite(Number(v.goal.annual))&&Number(v.goal.annual)>0?{monthly:Math.round(Number(v.goal.annual)/12)}:null)),lastExport:typeof v.lastExport==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v.lastExport)?v.lastExport:null}; } catch { return {holdings:[],dividends:[],lastSync:'',prices:{},lastPriceSync:'',purchases:[],sales:[],dividendIncome:{},names:{},priceHistory:{},sipPlans:[],splitEvents:[],splitIgnored:[],settings:{},goal:null,lastExport:null}; } }
 function nameOf(ticker){ const h=state.holdings.find(x=>x.ticker===ticker); return h?.name || (state.names&&state.names[ticker]) || ticker; }
 let saveSeq=0;
 function persist(){ const seq=++saveSeq; Storage.saveRaw(JSON.stringify(state)).catch(()=>{ setTimeout(()=>{ if(seq!==saveSeq)return; /* 有更新的存檔在跑,舊重試略過,避免以舊快照覆寫新資料 */ Storage.saveRaw(JSON.stringify(state)).catch(()=>toast('存檔失敗:這次變更可能未寫入資料檔,請稍後再做任何操作或下載備份存檔')); },500); }); }
@@ -692,7 +721,7 @@ $('sellOpenBtn').addEventListener('click',()=>{if(!state.holdings.length)return 
 $('sTicker').addEventListener('change',()=>{const h=state.holdings.find(x=>x.ticker===$('sTicker').value);if(h)$('sShares').max=String(Number(h.shares)||0);});
 $('sellClose').addEventListener('click',()=>$('sellModal').hidden=true);
 $('sellModal').addEventListener('click',e=>{if(e.target===$('sellModal'))$('sellModal').hidden=true;});
-async function recomputeTickerIncome(ticker){const t=String(ticker).toUpperCase();try{const startDate=`${new Date().getFullYear()-4}-01-01`;const res=await fetch(`https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockDividend&data_id=${encodeURIComponent(t)}&start_date=${startDate}`,{cache:'no-store'});if(!res.ok)return;const payload=await res.json();if(payload.status!==200||!Array.isArray(payload.data))return;if(!state.dividendIncome)state.dividendIncome={};const inc=computePastDividendIncome(payload.data,t,todayISO());state.dividendIncome[t]={amount:inc.amount,byPurchase:inc.byPurchase,bySell:inc.bySell||{},byOpen:inc.byOpen||{},byClosed:inc.byClosed||{},soldShares:inc.soldShares||{},per365:per365FromRows(payload.data,todayISO()),updated:new Date().toISOString()};}catch{}}
+async function recomputeTickerIncome(ticker){const t=String(ticker).toUpperCase();try{const startDate=`${new Date().getFullYear()-4}-01-01`;const res=await fetch(`https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockDividend&data_id=${encodeURIComponent(t)}&start_date=${startDate}`,{cache:'no-store'});if(!res.ok)return;const payload=await res.json();if(payload.status!==200||!Array.isArray(payload.data))return;if(!state.dividendIncome)state.dividendIncome={};const inc=computePastDividendIncome(payload.data,t,todayISO());state.dividendIncome[t]={amount:inc.amount,byPurchase:inc.byPurchase,bySell:inc.bySell||{},byOpen:inc.byOpen||{},byClosed:inc.byClosed||{},soldShares:inc.soldShares||{},per365:per365FromRows(payload.data,todayISO(),t),updated:new Date().toISOString()};}catch{}}
 $('sellForm').addEventListener('submit',async e=>{e.preventDefault();const ticker=$('sTicker').value.trim().toUpperCase();const h=state.holdings.find(x=>x.ticker===ticker);if(!h)return toast('找不到這檔持股');const date=$('sDate').value;if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return toast('請選擇賣出日期');const shares=Number($('sShares').value);const held=Number(h.shares)||0;if(!Number.isInteger(shares)||shares<=0)return toast('請輸入正整數股數');if(shares>held)return toast(`這檔目前持有 ${held.toLocaleString('zh-TW')} 股，無法賣出更多`);const priceRaw=$('sPrice').value.trim();const mode=$('sPriceMode').value==='total'?'total':'unit';let unit=null;if(priceRaw!==''){const raw=Number(priceRaw);if(!Number.isFinite(raw)||raw<=0)return toast('賣出價格請填大於 0 的數字，留空代表未填');unit=mode==='total'?raw/shares:raw;}if(!confirm(`確認 ${date} 賣出 ${nameOf(ticker)} ${shares.toLocaleString('zh-TW')} 股？`))return;if(!state.sales)state.sales=[];state.sales.push({id:`sell-${Date.now()}-${ticker}`,ticker,date,shares,unitPrice:unit!=null?Math.round(unit*10000)/10000:null,total:unit!=null?Math.round(unit*shares*100)/100:null,mode});await recomputeTickerIncome(ticker);h.shares=held-shares;let msg=`已賣出 ${shares.toLocaleString('zh-TW')} 股`;if(h.shares<=0){state.holdings=state.holdings.filter(x=>x!==h);state.dividends=state.dividends.filter(d=>d.ticker!==ticker);msg='已全數賣出：持股移除，名稱與歷史紀錄保留';}$('sellModal').hidden=true;e.target.reset();save();toast(msg);syncOnlineDividends(true);refreshPrices(true);});
 $('purchaseList').addEventListener('click',async e=>{
   const ed=e.target.closest('[data-edit-rec]');
@@ -803,7 +832,7 @@ async function refreshPrices(quiet){
   }finally{if(button){button.disabled=false;button.textContent='↻ 更新價格';}}
 }
 $('priceBtn').addEventListener('click',refreshPrices);
-$('syncBtn').addEventListener('click',async()=>{if(!state.holdings.length)return toast('請先新增持股');const sd=await syncOnlineDividends(true)||{good:0,bad:0};const sp=await refreshPrices(true)||{good:0,bad:0};fillMissingNames();const badTot=sd.bad+sp.bad;sipCatchUp();toast(`⟳ 線上更新完成：股利已更新 ${sd.good} 檔、收盤價 ${sp.good} 檔${badTot?`；${badTot} 檔暫時無資料，保留原有紀錄`:''}`);});
+$('syncBtn').addEventListener('click',async()=>{if(!state.holdings.length)return toast('請先新增持股');const sd=await syncOnlineDividends(true)||{good:0,bad:0};const sp=await refreshPrices(true)||{good:0,bad:0};fillMissingNames();const badTot=sd.bad+sp.bad;sipCatchUp();splitDetect();toast(`⟳ 線上更新完成：股利已更新 ${sd.good} 檔、收盤價 ${sp.good} 檔${badTot?`；${badTot} 檔暫時無資料，保留原有紀錄`:''}`);});
 async function fillMissingNames(){
   const known=new Set();
   for(const h of state.holdings) if(h.name) known.add(String(h.ticker).toUpperCase());
@@ -842,8 +871,8 @@ function importSanitize(arr){
   }).slice(0,5000);
 }
 $('importBtn').addEventListener('click',()=>{$('importFile').click();});
-$('importFile').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;try{const data=JSON.parse(await file.text());if(!Array.isArray(data.holdings)||!Array.isArray(data.dividends))throw new Error('格式不符');if(!confirm(`匯入會取代${DATA_LABEL}目前的持股與股利資料，確定繼續？`))return;state={holdings:importSanitize(data.holdings),dividends:importSanitize(data.dividends),lastSync:data.lastSync||'',prices:data.prices&&typeof data.prices==='object'?data.prices:{},lastPriceSync:data.lastPriceSync||'',purchases:importSanitize(data.purchases),sales:importSanitize(data.sales),dividendIncome:data.dividendIncome&&typeof data.dividendIncome==='object'?data.dividendIncome:{},names:data.names&&typeof data.names==='object'?data.names:{},priceHistory:data.priceHistory&&typeof data.priceHistory==='object'?data.priceHistory:{},sipPlans:sipNormalizeList(data.sipPlans),goal:data.goal&&typeof data.goal==='object'&&(Number.isFinite(Number(data.goal.monthly))&&Number(data.goal.monthly)>0?{monthly:Number(data.goal.monthly)}:(Number.isFinite(Number(data.goal.annual))&&Number(data.goal.annual)>0?{monthly:Math.round(Number(data.goal.annual)/12)}:null)),lastExport:typeof data.lastExport==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(data.lastExport)?data.lastExport:null};const dropped=(Array.isArray(data.holdings)?data.holdings.length:0)+((Array.isArray(data.dividends)?data.dividends.length:0)+(Array.isArray(data.purchases)?data.purchases.length:0)+(Array.isArray(data.sales)?data.sales.length:0))-(state.holdings.length+state.dividends.length+state.purchases.length+state.sales.length);save();showConsist();const mn=$('migrateNote');if(mn)mn.remove();toast(dropped>0?`備份資料已匯入（已略過 ${dropped} 筆格式異常的紀錄）`:'備份資料已匯入');}catch{toast('無法匯入：請選擇有效的股息小幫手備份檔');}finally{e.target.value='';}});
-$('clearBtn').addEventListener('click',()=>{if(confirm(`確定清除${DATA_LABEL}裡的全部持股與股利資料？此動作無法復原。`)){state={holdings:[],dividends:[],lastSync:'',prices:{},lastPriceSync:'',purchases:[],sales:[],dividendIncome:{},names:{},priceHistory:{},sipPlans:[],settings:{},goal:null,lastExport:null};save();toast('本機資料已清除');}});
+$('importFile').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;try{const data=JSON.parse(await file.text());if(!Array.isArray(data.holdings)||!Array.isArray(data.dividends))throw new Error('格式不符');if(!confirm(`匯入會取代${DATA_LABEL}目前的持股與股利資料，確定繼續？`))return;state={holdings:importSanitize(data.holdings),dividends:importSanitize(data.dividends),lastSync:data.lastSync||'',prices:data.prices&&typeof data.prices==='object'?data.prices:{},lastPriceSync:data.lastPriceSync||'',purchases:importSanitize(data.purchases),sales:importSanitize(data.sales),dividendIncome:data.dividendIncome&&typeof data.dividendIncome==='object'?data.dividendIncome:{},names:data.names&&typeof data.names==='object'?data.names:{},priceHistory:data.priceHistory&&typeof data.priceHistory==='object'?data.priceHistory:{},sipPlans:sipNormalizeList(data.sipPlans),splitEvents:Array.isArray(data.splitEvents)?data.splitEvents.slice(0,500):[],splitIgnored:Array.isArray(data.splitIgnored)?data.splitIgnored.filter(x=>typeof x==='string').slice(0,1000):[],goal:data.goal&&typeof data.goal==='object'&&(Number.isFinite(Number(data.goal.monthly))&&Number(data.goal.monthly)>0?{monthly:Number(data.goal.monthly)}:(Number.isFinite(Number(data.goal.annual))&&Number(data.goal.annual)>0?{monthly:Math.round(Number(data.goal.annual)/12)}:null)),lastExport:typeof data.lastExport==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(data.lastExport)?data.lastExport:null};const dropped=(Array.isArray(data.holdings)?data.holdings.length:0)+((Array.isArray(data.dividends)?data.dividends.length:0)+(Array.isArray(data.purchases)?data.purchases.length:0)+(Array.isArray(data.sales)?data.sales.length:0))-(state.holdings.length+state.dividends.length+state.purchases.length+state.sales.length);save();showConsist();const mn=$('migrateNote');if(mn)mn.remove();toast(dropped>0?`備份資料已匯入（已略過 ${dropped} 筆格式異常的紀錄）`:'備份資料已匯入');}catch{toast('無法匯入：請選擇有效的股息小幫手備份檔');}finally{e.target.value='';}});
+$('clearBtn').addEventListener('click',()=>{if(confirm(`確定清除${DATA_LABEL}裡的全部持股與股利資料？此動作無法復原。`)){state={holdings:[],dividends:[],lastSync:'',prices:{},lastPriceSync:'',purchases:[],sales:[],dividendIncome:{},names:{},priceHistory:{},sipPlans:[],splitEvents:[],splitIgnored:[],settings:{},goal:null,lastExport:null};save();toast('本機資料已清除');}});
 let rptBusy=false;let rptLastEnd='';let rptPeriod='today';
 const rptTickers=()=>[...new Set([...(state.purchases||[]).map(p=>String(p.ticker||'').toUpperCase()),...(state.sales||[]).map(s=>String(s.ticker||'').toUpperCase())])].filter(Boolean);
 const rptMoney=v=>v==null||!Number.isFinite(v)?'—':new Intl.NumberFormat('zh-TW',{maximumFractionDigits:0}).format(Math.round(v));
@@ -902,7 +931,7 @@ function realizedLedger(asOf){
 }
 const rptAnnRate=(r,yrs)=>(r==null||!Number.isFinite(yrs)||yrs<=0.02||r<=-1)?null:Math.pow(1+r,1/yrs)-1;
 function rptYearsOf(pick,until){let e=null;for(const r of [...(state.purchases||[]),...(state.sales||[])]){if(pick&&String(r&&r.ticker||'').toUpperCase()!==pick)continue;if(until&&r&&r.date&&r.date>until)continue;const d=r&&r.date;if(/^\d{4}-\d{2}-\d{2}$/.test(d)&&(!e||d<e))e=d;}const endAt=until?new Date(until+'T00:00:00').getTime():Date.now();return e?(endAt-new Date(e+'T00:00:00').getTime())/31557600000:null;}
-function rptDivAsOf(t,D){let s=0;for(const d of state.dividends||[]){if(String(d.ticker||'').trim().toUpperCase()!==t)continue;const pd=String(d.paymentDate||d.exDate||'');if(!pd||pd>D)continue;const cps=Number(d.cashPerShare)||0;if(cps<=0)continue;let sh;if(d.entitled&&(Number(d.qualifiedShares)||0)>0)sh=Number(d.qualifiedShares);else{const pos=rptPosition(t,String(d.exDate||pd));sh=pos?pos.shares:0;}s+=cps*sh;}return s;}
+function rptDivAsOf(t,D){let s=0;for(const d of state.dividends||[]){if(String(d.ticker||'').trim().toUpperCase()!==t)continue;const pd=String(d.paymentDate||d.exDate||'');if(!pd||pd>D)continue;let cps=Number(d.cashPerShare)||0;if(cps<=0)continue;let sh;if(d.entitled&&(Number(d.qualifiedShares)||0)>0)sh=Number(d.qualifiedShares);else{const pos=rptPosition(t,String(d.exDate||pd));sh=pos?pos.shares:0;cps=cps/splitFactor(t,String(d.exDate||pd));}s+=cps*sh;}return s;}
 function rptCumRetOf(t,led,saleM,D){
   const di=(state.dividendIncome||{})[t];const dv=D==null?(di&&Number.isFinite(Number(di.amount))?Number(di.amount):0):rptDivAsOf(t,D);
   const lb=led.byTicker[t];const rz=lb?(lb.unknownN>0?null:lb.gain):0;
@@ -1099,7 +1128,7 @@ async function boot(){
   } else {
     try{ state=normalizeState(JSON.parse(localStorage.getItem(KEY)||'null')); }catch{ state=normalizeState(null); }
   }
-  render();showConsist();sipCatchUp();
+  render();showConsist();sipCatchUp();splitDetect();
   if(state.holdings.length){syncOnlineDividends();refreshPrices();}fillMissingNames();
 }
 
@@ -1234,6 +1263,342 @@ async function bridgeLateUpgrade(){
 }
 Storage.onLateBridge(()=>{ bridgeLateUpgrade(); });
 boot();
+
+// ---------- 拆股事件 (add-split-events) ----------
+function splitList(){return Array.isArray(state.splitEvents)?state.splitEvents:[];}
+function splitKindLabel(k){return k==='reverse'?'反分割（合併）':k==='parChange'?'面額變更':k==='etfReduction'?'贖回減資':'分割';}
+// 事件在 beforeDate 之後對「股數基準」的累計轉換因子(股數方向)
+function splitFactor(t,beforeDate){
+  let f=1;const T=String(t||'').trim().toUpperCase();
+  for(const ev of splitList()){
+    if(String(ev.ticker||'').toUpperCase()!==T)continue;
+    if(!(String(ev.date||'')>String(beforeDate||'')))continue;
+    const r=Number(ev.ratio)||0;
+    if(ev.kind==='split'||ev.kind==='parChange'){if(r>1)f*=r;}
+    else if(ev.kind==='reverse'){if(r>1)f/=r;}
+    else if(ev.kind==='etfReduction'){const c=Math.min(99,Math.max(0,Number(ev.cutPercent)||0));f*=(1-c/100);}
+  }
+  return f>0?f:1;
+}
+function splitApplyToRecord(rec,ev){
+  const key=String(ev.id);
+  rec.splitTrace=rec.splitTrace||{};
+  if(!rec.splitTrace[key])rec.splitTrace[key]={shares:rec.shares,unitCost:rec.unitCost,unitPrice:rec.unitPrice,total:rec.total};
+  const tr=rec.splitTrace[key];
+  if(ev.kind==='etfReduction'){
+    const c=Math.min(99,Math.max(0,Number(ev.cutPercent)||0));
+    const oldSh=Number(tr.shares)||0;const cash=Number(ev.cashPerShare)||0;
+    rec.shares=Math.max(0,Math.round(oldSh*(1-c/100)));
+    if(tr.unitCost!=null)rec.unitCost=Math.max(0,Math.round((Number(tr.unitCost)-cash)*100)/100);
+    if(tr.total!=null)rec.total=Math.max(0,Math.round((Number(tr.total)-cash*oldSh)*100)/100);
+  }else{
+    const r=Number(ev.ratio)||0;if(!(r>1))return;
+    const isSplit=(ev.kind==='split'||ev.kind==='parChange');
+    rec.shares=Math.max(0,Math.round((Number(tr.shares)||0)*(isSplit?r:1/r)));
+    if(tr.unitCost!=null)rec.unitCost=Math.round((Number(tr.unitCost)*(isSplit?1/r:r))*100)/100;
+    if(tr.unitPrice!=null)rec.unitPrice=Math.round((Number(tr.unitPrice)*(isSplit?1/r:r))*100)/100;
+    if(tr.total!=null)rec.total=Number(tr.total); // 總成本金額不變
+  }
+}
+// 從原值重建某檔所有事件的換算(先還原、依日期依序重放)→回傳受影響筆數
+function rebuildTickerSplits(T){
+  const Tu=String(T||'').trim().toUpperCase();
+  const all=()=>[...(state.purchases||[]),...(state.sales||[])].filter(r=>String(r.ticker||'').trim().toUpperCase()===Tu);
+  const byId={};for(const e of splitList())byId[String(e.id)]=e;
+  for(const rec of all()){
+    const keys=Object.keys(rec.splitTrace||{});
+    if(!keys.length)continue;
+    keys.sort((a,b)=>String(byId[a]&&byId[a].date||'').localeCompare(String(byId[b]&&byId[b].date||'')));
+    const first=rec.splitTrace[keys[0]];
+    if(first){rec.shares=first.shares;rec.unitCost=first.unitCost;if(first.unitPrice!=null)rec.unitPrice=first.unitPrice;rec.total=first.total;}
+    rec.splitTrace={};
+  }
+  const evs=splitList().filter(e=>String(e.ticker||'').toUpperCase()===Tu).sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
+  let touched=0;
+  for(const ev of evs){for(const rec of all()){if(!(String(rec.date||'')<String(ev.date||'')))continue;splitApplyToRecord(rec,ev);touched++;}}
+  return touched;
+}
+async function applySplitEvent(ticker){
+  const T=String(ticker||'').trim().toUpperCase();
+  const n=rebuildTickerSplits(T);
+  recomputeTickerHolding(T);
+  await recomputeTickerIncome(T);
+  save();render();showConsist();renderSplitNote();refreshPrices(true);
+  return n;
+}
+async function addSplitEvent(d,opts){
+  const T=String(d.ticker||'').trim().toUpperCase();const date=String(d.date||'');const kind=String(d.kind||'');
+  if(!T||!/^\d{4}-\d{2}-\d{2}$/.test(date))return toast('請填股票代號與有效生效日期');
+  if(!['split','reverse','parChange','etfReduction'].includes(kind))return toast('請選擇事件類型');
+  const hasRec=[...(state.purchases||[]),...(state.sales||[])].some(r=>String(r.ticker||'').trim().toUpperCase()===T);
+  if(!hasRec)return toast(`${T} 沒有買賣紀錄可換算，不必登記`);
+  if(splitList().some(e=>String(e.ticker||'').toUpperCase()===T&&String(e.date||'')===date))return toast(`${T} ${date} 已登記過事件`);
+  let ratio=Math.round(Number(d.ratio)||0);const cash=Number(d.cashPerShare)||0;const cut=Number(d.cutPercent);
+  let susp=0;
+  if(kind==='etfReduction'){
+    if(!(cash>0))return toast('請填每單位退還現金');
+    if(!(Number.isFinite(cut)&&cut>0&&cut<100))return toast('請填減少單位 %（0～100 之間）');
+    ratio=0;
+  }else{
+    if(!(ratio>1))return toast('倍率需為大於 1 的整數（由前後參考價換算）');
+  }
+  susp=[...(state.purchases||[])].filter(x=>String(x.ticker||'').toUpperCase()===T&&String(x.date||'')<date&&(Number(x.unitCost)===0||Number(x.total)===0)).length;
+  if(Array.isArray(state.splitIgnored))state.splitIgnored=state.splitIgnored.filter(x=>String(x)!==`${T}@${date}`);
+  if(!state.splitEvents)state.splitEvents=[];
+  state.splitEvents.push({id:`spl-${Date.now()}-${T}`,ticker:T,date,kind,ratio,cashPerShare:kind==='etfReduction'?cash:null,cutPercent:kind==='etfReduction'?cut:null,auto:!!(opts&&opts.auto),registeredAt:new Date().toISOString()});
+  const n=await applySplitEvent(T);
+  splitDetect();
+  toast(`已登記 ${T} ${date} ${splitKindLabel(kind)}，換算 ${n} 筆紀錄${susp?`；注意：拆分日前有 ${susp} 筆單價 0 的買進，若昔日是手動補股請到紀錄頁刪除`:''}`);
+  $('splitModal').hidden=true;$('splitForm').reset();$('splitRatioPrev').textContent='';
+}
+async function removeSplitEvent(id){
+  const ev=splitList().find(e=>String(e.id)===String(id));if(!ev)return;
+  const T=String(ev.ticker||'').toUpperCase();
+  if(!confirm(`刪除 ${T} ${ev.date} ${splitKindLabel(ev.kind)} 事件？該事件換算過的紀錄會全部還原原股數與原單價，且之後不再提示這個事件。`))return;
+  state.splitEvents=splitList().filter(e=>String(e.id)!==String(id));
+  if(!Array.isArray(state.splitIgnored))state.splitIgnored=[];
+  state.splitIgnored.push(`${T}@${ev.date}`);
+  await applySplitEvent(T);
+  toast(`${T} 紀錄已還原（事件已刪除）`);
+  splitDetect();
+}
+let splitPending=[];let splitBusy=false;
+async function splitDetect(){
+  if(splitBusy)return;splitBusy=true;try{await splitDetectInner();}finally{splitBusy=false;}}
+async function splitDetectInner(){
+  const tks=[...new Set([...(state.holdings||[]).map(h=>String(h.ticker||'').toUpperCase()),...(state.purchases||[]).map(x=>String(x.ticker||'').toUpperCase())])].filter(Boolean);
+  if(!tks.length){splitPending=[];renderSplitNote();return;}
+  try{
+    const res=await fetch('https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockSplitPrice&start_date=2020-01-01',{cache:'no-store'});
+    if(!res.ok)return;const payload=await res.json();
+    const rows=(payload&&Array.isArray(payload.data))?payload.data:[];
+    const firstBuy={};
+    for(const x of state.purchases||[]){const T=String(x.ticker||'').toUpperCase();const d=String(x.date||'');if(d&&(!firstBuy[T]||d<firstBuy[T]))firstBuy[T]=d;}
+    const cand=rows.filter(r=>{
+      const T=String(r.stock_id||'').toUpperCase();
+      if(!tks.includes(T))return false;
+      const d=String(r.date||'');if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return false;
+      const fb=firstBuy[T];if(!fb||d<=fb)return false;
+      if(d>todayISO())return false;
+      if(splitList().some(e=>String(e.ticker||'').toUpperCase()===T&&String(e.date||'')===d))return false;
+      if((Array.isArray(state.splitIgnored)?state.splitIgnored:[]).includes(`${T}@${d}`))return false;
+      return true;
+    });
+    splitPending=[];
+    const seen=new Set();
+    for(const r of cand){
+      const T=String(r.stock_id||'').toUpperCase();const d0=String(r.date);
+      const k=`${T}@${d0}`;if(seen.has(k))continue;seen.add(k);
+      const dv=splitDerive(r);
+      splitPending.push({r,T,d:d0,dv}); // 警告版：一律跳窗詢問,確認前不改任何紀錄
+    }
+    renderSplitNote();
+    maybeOpenSplitAsk();
+  }catch{/* 來源一時不可用：靜默 */}
+}
+function splitDerive(r){
+  const b=Number(r.before_price)||0,a=Number(r.after_price)||0;
+  const type=String(r.type||'');
+  let kind='split';
+  if(type.includes('反分割'))kind='reverse';
+  else if(type.includes('面額'))kind='parChange';
+  if(a>0&&b>0&&a>=b&&kind==='split')kind='reverse';
+  let ratio=0;
+  if(b>0&&a>0){ratio=Math.round(kind==='reverse'?a/b:b/a);}
+  return {kind,ratio:ratio>1?ratio:0};
+}
+function renderSplitNote(){
+  const el=$('splitNote');if(!el)return;
+  const pend=splitPending||[];const reg=splitList();
+  if(!pend.length&&!reg.length){el.hidden=true;el.innerHTML='';return;}
+  const p1=pend.map(it=>`偵測到 <b>${escapeHtml(it.T)}</b> ${escapeHtml(it.d)} ${escapeHtml(String(it.r.type||'分割'))}（${it.r.before_price}→${it.r.after_price}${it.dv.ratio>1?` ≈ ×${it.dv.ratio}`:''}）尚未換算 <button class="button tiny" type="button" data-split-ask-open="1">查看並處理</button>`).join('<br>');
+  const p2=reg.map(e=>`已登記：<b>${escapeHtml(e.ticker)}</b> ${escapeHtml(e.date)} ${splitKindLabel(e.kind)}${e.kind==='etfReduction'?`（退 ${e.cashPerShare} 元/單位、減 ${e.cutPercent}%）`:` ×${e.ratio}`} <button class="button tiny" type="button" data-split-del="${escapeHtml(e.id)}">刪除（還原）</button>`).join('<br>');
+  el.hidden=false;
+  el.innerHTML=[p1,p2].filter(Boolean).join('<hr style="border:0;border-top:1px solid var(--line);margin:8px 0">');
+}
+function openSplitModal(ticker){
+  $('splitForm').reset();$('splitTicker').value=String(ticker||'').toUpperCase();
+  $('splitRatioPrev').textContent='';syncSplitRows();$('splitModal').hidden=false;$('splitDate').focus();
+}
+function syncSplitRows(){
+  const k=$('splitKind').value;const isCut=(k==='etfReduction');
+  $('splitCutRow').hidden=!isCut;$('splitPriceRow').hidden=isCut;updateSplitPrev();
+}
+function updateSplitPrev(){
+  const el=$('splitRatioPrev');if(!el)return;el.textContent='';
+  if($('splitKind').value==='etfReduction')return;
+  const b=Number($('splitBefore').value)||0,a=Number($('splitAfter').value)||0;
+  if(b>0&&a>0&&a!==b){const rev=a>b;const r=Math.round(rev?a/b:b/a);el.textContent=r>1?`倍率預覽：${rev?'反分割（合併）':'分割'} ×${r}`:'無法換算出大於 1 的整數倍率，請檢查前後價';}
+}
+// ---- 拆股偵測跳窗(警告版):待處理事件一律跳窗詢問,確認前不改任何紀錄 ----
+let splitAskDismissed=false;
+const splitCloseCache={};
+function maybeOpenSplitAsk(force){
+  const m=$('splitAskModal');if(!m)return;
+  if(!splitPending||!splitPending.length){m.hidden=true;return;}
+  if(!force&&splitAskDismissed)return;
+  splitAskDismissed=false;
+  renderSplitAskBody();
+  m.hidden=false;
+}
+function splitAskUnit(x){return x.unitCost!=null?Number(x.unitCost):(x.unitPrice!=null?Number(x.unitPrice):null);}
+function splitAskAffected(it){
+  const isSplit=(it.dv.kind==='split'||it.dv.kind==='parChange');
+  const recs=[...(state.purchases||[]).map(x=>({...x,_t:'buy'})),...(state.sales||[]).map(x=>({...x,_t:'sell'}))]
+    .filter(x=>String(x.ticker||'').toUpperCase()===it.T&&String(x.date||'')<it.d);
+  return {isSplit,recs};
+}
+function renderSplitAskBody(){
+  const el=$('splitAskBody');if(!el)return;
+  if(!splitPending.length){el.innerHTML='';const m=$('splitAskModal');if(m)m.hidden=true;return;}
+  el.innerHTML=splitPending.map((it,i)=>{
+    const {isSplit,recs}=splitAskAffected(it);
+    const rr=it.dv.ratio;
+    const nm=(state.names&&state.names[it.T])?`（${escapeHtml(state.names[it.T])}）`:'';
+    let html=`<div style="padding:2px 0">`;
+    html+=`<div style="font-size:16px"><b>${escapeHtml(it.T)}</b>${nm} <b>${escapeHtml(it.d)}</b> ${escapeHtml(String(it.r.type||'分割'))}${rr>1?` ≈ ×${rr}`:''}（前價 ${Number(it.r.before_price)||'—'} → 後價 ${Number(it.r.after_price)||'—'}）</div>`;
+    if(rr>1){
+      let shB=0,shA=0;const rowsHtml=[];
+      for(const x of recs){
+        const sh=Number(x.shares)||0;const uc=splitAskUnit(x);
+        const sh2=Math.round(sh*(isSplit?rr:1/rr));
+        const uc2=(uc!=null&&Number.isFinite(uc))?Math.round(uc*(isSplit?1/rr:rr)*100)/100:null;
+        shB+=sh;shA+=sh2;
+        if(rowsHtml.length<5)rowsHtml.push(`<div class="row-sub">${escapeHtml(String(x.date||''))} ${x._t==='sell'?'賣出':'買進'} ${sh.toLocaleString('zh-TW')} 股${(uc!=null&&Number.isFinite(uc))?` @ ${uc}`:''} → ${sh2.toLocaleString('zh-TW')} 股${(uc2!=null)?` @ ${uc2}`:''}</div>`);
+      }
+      html+=`<div style="margin-top:6px">換算影響 <b>${recs.length}</b> 筆生效日前的紀錄：總股數 <b>${shB.toLocaleString('zh-TW')}</b> → <b>${shA.toLocaleString('zh-TW')}</b>（總成本金額不變）</div>`;
+      html+=rowsHtml.join('');
+      if(recs.length>5)html+=`<div class="row-sub">…另 ${recs.length-5} 筆</div>`;
+      html+=`<div id="splitAskWarn${i}" class="hint" style="margin-top:6px">基數檢查中…</div>`;
+      html+=`<div style="display:flex;gap:8px;margin-top:10px"><button class="button primary" type="button" data-split-ask-yes="${i}">確認換算</button><button class="button" type="button" data-split-ask-no="${i}">忽略這筆</button></div>`;
+    }else{
+      html+=`<div class="hint" style="margin-top:6px">前、後價算不出整數倍率，無法自動換算；請手動登記（參考價可照抄公告）。</div>`;
+      html+=`<div style="display:flex;gap:8px;margin-top:10px"><button class="button primary" type="button" data-split-ask-manual="${i}">手動登記</button><button class="button" type="button" data-split-ask-no="${i}">忽略這筆</button></div>`;
+    }
+    html+=`</div>`;
+    return html;
+  }).join('<hr style="border:0;border-top:1px solid var(--line);margin:12px 0">');
+  splitPending.forEach((it,i)=>{if(it.dv.ratio>1)fillSplitAskWarn(it,i);});
+}
+async function splitCloseMapFor(T,fromDate,toDate){
+  const ph=state.priceHistory&&state.priceHistory[T];
+  if(ph&&Array.isArray(ph.rows)&&ph.rows.length){
+    const m={};for(const r of ph.rows){if(r&&r.d&&Number(r.c)>0)m[String(r.d)]=Number(r.c);}
+    const dates=Object.keys(m).sort();
+    if(dates.length&&dates[0]<=fromDate&&dates[dates.length-1]>=toDate)return m;
+  }
+  const cached=splitCloseCache[T];
+  if(cached&&cached.from<=fromDate&&cached.to>=toDate)return cached.map;
+  try{
+    const res=await fetch(`https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockPrice&data_id=${encodeURIComponent(T)}&start_date=${fromDate}&end_date=${toDate}`,{cache:'no-store'});
+    if(!res.ok)return null;
+    const payload=await res.json();
+    if(!payload||payload.status!==200||!Array.isArray(payload.data))return null;
+    const m={};
+    for(const r of payload.data){const d=String(r.date||'').slice(0,10);const cl=Number(r.close);if(/^\d{4}-\d{2}-\d{2}$/.test(d)&&cl>0)m[d]=cl;}
+    if(!Object.keys(m).length)return null;
+    splitCloseCache[T]={map:m,from:fromDate,to:toDate};
+    return m;
+  }catch{return null;}
+}
+function closeOnOrBefore(map,date){
+  let best=null;
+  for(const d in map){if(d<=date&&(best===null||d>best))best=d;}
+  return best===null?null:map[best];
+}
+async function fillSplitAskWarn(it,i){
+  const el=$('splitAskWarn'+i);if(!el)return;
+  const rr=it.dv.ratio;const isSplit=(it.dv.kind==='split'||it.dv.kind==='parChange');
+  const {recs}=splitAskAffected(it);
+  const chk=recs.filter(x=>{const u=splitAskUnit(x);return u!=null&&Number.isFinite(u)&&u>0&&/^\d{4}-\d{2}-\d{2}$/.test(String(x.date||''));});
+  if(!chk.length){el.textContent='基數檢查：生效日前沒有含單價的紀錄可比對，請自行以預覽數字判斷。';return;}
+  const fromDate=chk.map(x=>String(x.date)).sort()[0];
+  const map=await splitCloseMapFor(it.T,fromDate,it.d);
+  if($('splitAskWarn'+i)!==el)return; // 已被重新繪製,丟棄本次結果
+  if(!map){el.textContent='基數檢查：查不到歷史收盤價，無法自動檢查；請自行確認紀錄是拆分前或拆分後基數。';return;}
+  let susp=0,ok=0;const ex=[];
+  for(const x of chk){
+    const close=closeOnOrBefore(map,String(x.date));if(close==null)continue;
+    const uc=splitAskUnit(x);
+    const adj=uc*(isSplit?rr:1/rr);
+    const devRaw=Math.abs(uc-close)/close;
+    const devAdj=Math.abs(adj-close)/close;
+    if(devRaw>0.5&&devAdj<=0.25){susp++;if(ex.length<2)ex.push({d:String(x.date),uc,close,adj,devRaw,devAdj});}
+    else if(devRaw<=0.25)ok++;
+  }
+  if(susp>0){
+    const e0=ex[0];
+    el.innerHTML=`<div style="border:1px solid var(--red);border-radius:10px;padding:9px 12px;background:#c92a2a0d"><b style="color:var(--red)">⚠ 基數警告：有 ${susp} 筆紀錄的單價看起來「已是拆分後基數」</b><div style="margin-top:4px">例：${escapeHtml(e0.d)} 單價 ${e0.uc}，當日收盤 ${e0.close}（偏離 ${(e0.devRaw*100).toFixed(1)}%）；但 ×${rr} = ${Math.round(e0.adj*100)/100}，與收盤僅差 ${(e0.devAdj*100).toFixed(1)}%。</div><div style="margin-top:4px">這通常代表紀錄已經是按拆分後的股數與單價建立，再按「確認換算」會把股數再乘 ${rr} 倍（數字會灌水）。確定是拆分前的舊紀錄再按確認；否則請按「忽略這筆」。</div></div>`;
+  }else if(ok>0){
+    el.innerHTML=`<span style="color:var(--green)">✓ 基數檢查：${ok} 筆紀錄單價與紀錄日收盤價合理相符，看起來是拆分前原始紀錄，可安心換算。</span>`;
+  }else{
+    el.textContent='基數檢查：比對不到足夠的歷史價格，請自行確認基數再決定。';
+  }
+}
+function splitDelegate(e){
+  const o=e.target.closest('[data-split-open]');
+  if(o){openSplitModal(o.dataset.splitOpen);return;}
+  const q=e.target.closest('[data-split-ask-open]');
+  if(q){maybeOpenSplitAsk(true);return;}
+  const dl=e.target.closest('[data-split-del]');
+  if(dl){removeSplitEvent(dl.dataset.splitDel);return;}
+}
+$('holdingsList').addEventListener('click',splitDelegate);
+$('splitNote').addEventListener('click',splitDelegate);
+$('splitKind').addEventListener('change',syncSplitRows);
+['splitBefore','splitAfter'].forEach(id=>$(id).addEventListener('input',updateSplitPrev));
+$('splitModalClose').addEventListener('click',()=>$('splitModal').hidden=true);
+$('splitAskClose').addEventListener('click',()=>{splitAskDismissed=true;$('splitAskModal').hidden=true;});
+$('splitAskLater').addEventListener('click',()=>{splitAskDismissed=true;$('splitAskModal').hidden=true;});
+$('splitAskModal').addEventListener('click',e=>{if(e.target===$('splitAskModal')){splitAskDismissed=true;$('splitAskModal').hidden=true;}});
+$('splitAskBody').addEventListener('click',async e=>{
+  const yes=e.target.closest('[data-split-ask-yes]');
+  if(yes){
+    const it=splitPending[Number(yes.dataset.splitAskYes)];if(!it||yes.disabled)return;
+    yes.disabled=true;
+    await addSplitEvent({ticker:it.T,date:it.d,kind:it.dv.kind,ratio:it.dv.ratio},{auto:true});
+    if(splitList().some(ev=>String(ev.ticker||'').toUpperCase()===it.T&&String(ev.date||'')===it.d)){
+      splitPending=splitPending.filter(x=>x!==it);
+      renderSplitNote();
+      if(splitPending.length)renderSplitAskBody();else $('splitAskModal').hidden=true;
+    }else{yes.disabled=false;}
+    return;
+  }
+  const no=e.target.closest('[data-split-ask-no]');
+  if(no){
+    const it=splitPending[Number(no.dataset.splitAskNo)];if(!it)return;
+    const key=`${it.T}@${it.d}`;
+    if(!Array.isArray(state.splitIgnored))state.splitIgnored=[];
+    if(!state.splitIgnored.includes(key))state.splitIgnored.push(key);
+    save();
+    splitPending=splitPending.filter(x=>x!==it);
+    renderSplitNote();
+    if(splitPending.length)renderSplitAskBody();else $('splitAskModal').hidden=true;
+    toast(`已忽略 ${it.T} ${it.d} 的拆分事件，之後不再提示`);
+    return;
+  }
+  const man=e.target.closest('[data-split-ask-manual]');
+  if(man){
+    const it=splitPending[Number(man.dataset.splitAskManual)];if(!it)return;
+    $('splitAskModal').hidden=true;
+    openSplitModal(it.T);
+    $('splitDate').value=it.d;
+    return;
+  }
+});
+$('splitModal').addEventListener('click',e=>{if(e.target===$('splitModal'))$('splitModal').hidden=true;});
+$('splitForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const k=$('splitKind').value;let ratio=0;
+  if(k!=='etfReduction'){
+    const b=Number($('splitBefore').value)||0,a=Number($('splitAfter').value)||0;
+    if(b<=0||a<=0||a===b)return toast('請填寫有效的拆前／拆後參考價');
+    ratio=Math.round(a>b?a/b:b/a);
+    if(!(ratio>1))return toast('無法換算出大於 1 的整數倍率，請檢查前後價');
+  }
+  addSplitEvent({ticker:$('splitTicker').value,date:$('splitDate').value,kind:k,ratio,cashPerShare:$('splitCash').value,cutPercent:$('splitCut').value});
+});
+
 </script>
 </body>
 </html>
