@@ -143,6 +143,12 @@ body{font-variant-numeric:tabular-nums}
         <input id="importFile" type="file" accept="application/json,.json" class="hidden">
         <button id="clearBtn" class="button danger" type="button">清除本機資料</button>
       </div>
+      <div style="border-top:1px dashed var(--border)"></div>
+      <div style="font-size:12px;color:var(--muted);font-weight:700">資料檢查</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <button id="dataCheckBtn" class="button" type="button">🔍 資料檢查</button>
+        <span style="font-size:12px;color:var(--muted)">檢查股數、均價與拆股是否和買賣紀錄一致，可勾選修復</span>
+      </div>
     </div>
   </div>
   <nav class="view-nav">
@@ -293,6 +299,14 @@ body{font-variant-numeric:tabular-nums}
     <div class="panel-head"><h2>偵測到拆股／股本變更</h2><div style="display:flex;gap:6px"><button id="splitAskLater" class="button tiny" type="button">稍後再說</button><button id="splitAskClose" class="button tiny" type="button">✕</button></div></div>
     <p class="hint">以下事件由官方資料自動偵測，<b>尚未改到任何紀錄</b>。按「確認換算」才會換算生效日前的買賣紀錄（登記後可一鍵還原）；按「忽略這筆」則不再提示。</p>
     <div id="splitAskBody"></div>
+  </div>
+</div>
+<div id="dataCheckModal" class="modal" hidden>
+  <div class="modal-card">
+    <div class="panel-head"><h2>資料檢查</h2><button id="dataCheckClose" class="button small" type="button">✕ 關閉</button></div>
+    <p class="hint" id="dataCheckSummary" style="margin:6px 0 10px"></p>
+    <div id="dataCheckBody" style="max-height:55vh;overflow:auto"></div>
+    <div class="form-actions" style="margin-top:12px"><button id="dataCheckFix" class="button primary" type="button" disabled>修復勾選項目</button></div>
   </div>
 </div>
 <div id="sipModal" class="modal" hidden>
@@ -1147,6 +1161,126 @@ function showConsist(){const el=$('consistNote');const iss=consistIssues();if(!i
     if(!confirm(`確定把這些持股數改成買賣紀錄回算的值?\n${msg}\n\n(若紀錄本身不完整,請先補齊買進紀錄再按此鈕)`))return;
     for(const x of iss){const h=state.holdings.find(y=>String(y.ticker).toUpperCase()===x.ticker);if(h)h.shares=x.net;}
     save();render();showConsist();toast('持股數已按買賣紀錄更新');});}
+// ---------- 資料檢查 (data-check)：三項檢查 + 可勾選修復 ----------
+// ①持股與買賣紀錄不符 ②已登記拆股但紀錄未換算 ③被忽略的分割
+let dataCheckItems=[];
+function dataCheckScan(){
+  const items=[];
+  const recsAll=[...(state.purchases||[]),...(state.sales||[])];
+  // ① 持股數 vs 買賣紀錄回算（沿用 consistIssues）
+  for(const x of consistIssues()){
+    items.push({kind:'consist',ticker:x.ticker,stored:x.shares,expected:x.net,
+      title:nameOf(x.ticker)+' '+x.ticker+'：持股數與買賣紀錄不符',
+      detail:'持股頁顯示 '+Math.round(x.shares).toLocaleString('zh-TW')+' 股，但按買進賣出紀錄回算是 '+Math.round(x.net).toLocaleString('zh-TW')+' 股。',
+      why:'可能是手動改過持股、或紀錄被外部匯入動過。修復會用紀錄回算股數與均價。'});
+  }
+  // ② 已登記拆股、但生效日前的紀錄還沒換算
+  for(const ev of splitList()){
+    const T=String(ev.ticker||'').toUpperCase();
+    const before=recsAll.filter(r=>String(r.ticker||'').toUpperCase()===T&&String(r.date||'')<String(ev.date||''));
+    if(!before.length)continue;
+    const applied=before.some(r=>r.splitTrace&&r.splitTrace[ev.id]);
+    if(applied)continue;
+    items.push({kind:'splitUnapplied',ticker:T,date:ev.date,
+      title:nameOf(T)+' '+T+'：'+ev.date+' 的'+splitKindLabel(ev.kind)+'已登記、但紀錄還沒換算',
+      detail:'這筆事件會換算生效日（'+ev.date+'）前的 '+before.length+' 筆紀錄，但目前還沒套用。',
+      why:'修復會把這檔所有紀錄還原後，依已登記的拆股事件重新換算一次（可重複執行、結果固定）。'});
+  }
+  // ③ 被忽略的分割
+  const ign=Array.isArray(state.splitIgnored)?state.splitIgnored:[];
+  for(const key of ign){
+    const at=String(key).lastIndexOf('@');
+    if(at<1)continue;
+    const T=String(key).slice(0,at).toUpperCase();
+    const d=String(key).slice(at+1);
+    const hasRec=recsAll.some(r=>String(r.ticker||'').toUpperCase()===T);
+    items.push({kind:'ignored',ticker:T,date:d,hasRec:hasRec,
+      title:nameOf(T)+' '+T+'：'+d+' 有一筆分割被你忽略了',
+      detail:hasRec?'你之前按了「忽略這筆」，這天的分割沒有換算進紀錄。如果這檔的股數或均價看起來怪，可能就是這個原因。':'你之前按了「忽略這筆」。這檔目前沒有買賣紀錄，暫時不影響數字。',
+      why:'修復會把這筆從忽略清單移除、重新偵測，並像平常一樣跳窗讓你確認要不要換算。'});
+  }
+  return items;
+}
+function openDataCheck(){
+  dataCheckItems=dataCheckScan();
+  renderDataCheck();
+  $('dataCheckModal').hidden=false;
+  const mp=$('menuPanel');if(mp&&!mp.hidden){mp.hidden=true;const mb=$('menuBtn');if(mb)mb.setAttribute('aria-expanded','false');}
+}
+function renderDataCheck(){
+  const body=$('dataCheckBody'),sum=$('dataCheckSummary'),fixBtn=$('dataCheckFix');
+  if(!dataCheckItems.length){
+    sum.textContent='沒有發現問題。各檔的股數、均價與拆股都和買賣紀錄一致。';
+    body.innerHTML='<div style="padding:18px 0;font-size:15px">✓ 全部正常</div>';
+    fixBtn.disabled=true;fixBtn.textContent='修復勾選項目';
+    return;
+  }
+  const nC=dataCheckItems.filter(x=>x.kind==='consist').length;
+  const nS=dataCheckItems.filter(x=>x.kind==='splitUnapplied').length;
+  const nI=dataCheckItems.filter(x=>x.kind==='ignored').length;
+  const parts=[];
+  if(nC)parts.push(nC+' 檔持股與紀錄不符');
+  if(nS)parts.push(nS+' 筆拆股登記未換算');
+  if(nI)parts.push(nI+' 筆被忽略的分割');
+  sum.innerHTML='共找到 <b>'+dataCheckItems.length+'</b> 個可能問題（'+parts.join('、')+'）。勾取要修復的項目，再按下方按鈕；<b>確認前不會改到任何資料</b>。';
+  body.innerHTML=dataCheckItems.map((it,i)=>{
+    const tag=it.kind==='consist'?'持股不符':it.kind==='splitUnapplied'?'拆股未換算':'被忽略的分割';
+    const tagColor=it.kind==='consist'?'#c92a2a':it.kind==='splitUnapplied'?'#b5651d':'#5b6b7a';
+    return '<label style="display:block;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;cursor:pointer">'+
+      '<div style="display:flex;gap:8px;align-items:flex-start">'+
+      '<input type="checkbox" data-check-idx="'+i+'" style="margin-top:3px;flex:0 0 auto">'+
+      '<div style="flex:1">'+
+      '<div style="font-weight:700;margin-bottom:2px"><span style="display:inline-block;font-size:11px;font-weight:800;color:#fff;background:'+tagColor+';border-radius:99px;padding:1px 8px;margin-right:6px">'+tag+'</span>'+escapeHtml(it.title)+'</div>'+
+      '<div class="row-sub">'+escapeHtml(it.detail)+'</div>'+
+      '<div class="row-sub" style="color:var(--muted)">'+escapeHtml(it.why)+'</div>'+
+      '</div></div></label>';
+  }).join('');
+  fixBtn.disabled=true;fixBtn.textContent='修復勾選項目';
+  body.querySelectorAll('[data-check-idx]').forEach(cb=>{
+    cb.addEventListener('change',()=>{
+      const n=body.querySelectorAll('[data-check-idx]:checked').length;
+      fixBtn.disabled=(n===0);
+      fixBtn.textContent=(n>0)?('修復勾選的 '+n+' 項'):'修復勾選項目';
+    });
+  });
+}
+async function fixSelectedChecks(){
+  const body=$('dataCheckBody');
+  const cbs=[...body.querySelectorAll('[data-check-idx]:checked')];
+  if(!cbs.length){toast('請先勾取至少一項');return;}
+  const picks=cbs.map(cb=>dataCheckItems[Number(cb.dataset.checkIdx)]).filter(Boolean);
+  const NL=String.fromCharCode(10);
+  const lines=picks.map(it=>{
+    if(it.kind==='consist')return it.ticker+'：持股與均價改以買賣紀錄回算';
+    if(it.kind==='splitUnapplied')return it.ticker+' '+it.date+' 拆股：重新換算這檔所有紀錄';
+    return it.ticker+' '+it.date+' 被忽略的分割：移除忽略、重新偵測確認';
+  });
+  const msg=['確定要修復勾選的 '+picks.length+' 項？','',lines.join(NL),'','(確認後才會動資料；沒勾的項目不會被動到)'].join(NL);
+  if(!confirm(msg))return;
+  const tickersSplit=new Set(),tickersRecalc=new Set(),toUnignore=[];
+  for(const it of picks){
+    if(it.kind==='splitUnapplied')tickersSplit.add(it.ticker);
+    else if(it.kind==='consist')tickersRecalc.add(it.ticker);
+    else if(it.kind==='ignored')toUnignore.push(it.ticker+'@'+it.date);
+  }
+  let fixed=0;
+  for(const T of tickersSplit){try{await applySplitEvent(T);fixed++;}catch(e){}}
+  for(const T of tickersRecalc){if(tickersSplit.has(T))continue;try{recomputeTickerHolding(T);await recomputeTickerIncome(T);fixed++;}catch(e){}}
+  if(toUnignore.length){
+    if(!Array.isArray(state.splitIgnored))state.splitIgnored=[];
+    state.splitIgnored=state.splitIgnored.filter(x=>toUnignore.indexOf(String(x))<0);
+    fixed+=toUnignore.length;
+  }
+  save();render();showConsist();
+  $('dataCheckModal').hidden=true;
+  if(toUnignore.length){toast('已修復 '+fixed+' 項；被忽略的分割已重新加入偵測，請看跳窗確認');splitDetect();}
+  else{toast('已修復 '+fixed+' 項');}
+}
+$('dataCheckBtn').addEventListener('click',openDataCheck);
+$('dataCheckClose').addEventListener('click',()=>{$('dataCheckModal').hidden=true;});
+$('dataCheckModal').addEventListener('click',e=>{if(e.target===$('dataCheckModal'))$('dataCheckModal').hidden=true;});
+$('dataCheckFix').addEventListener('click',fixSelectedChecks);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('dataCheckModal').hidden)$('dataCheckModal').hidden=true;});
 const VIEWS=['holdings','dividends','history','reports'];
 const showView=(v)=>{if(!VIEWS.includes(v))v='holdings';for(const x of VIEWS){$('view-'+x).hidden=v!==x;$('nav'+x[0].toUpperCase()+x.slice(1)).classList.toggle('active',v===x);}if(location.hash!=='#'+v)history.replaceState(null,'','#'+v);if(v==='reports')enterReports();drawCharts();};
 $('navHoldings').addEventListener('click',()=>showView('holdings'));

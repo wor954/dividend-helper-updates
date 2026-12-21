@@ -1,9 +1,9 @@
 {
   "html": {
-    "version": "2026-12-21.V1",
+    "version": "2026-12-21.V2",
     "url": "https://raw.githubusercontent.com/wor954/dividend-helper-updates/main/dividend-helper.html",
-    "sha256": "c72deec699f342d6e935d390a0cd71e32790ea1ceeb799ee67b44594cc122af3",
-    "notes": "新增折線圖;金額改以「萬」為單位顯示、修正明細欄位跑版;移除三個純裝飾標籤,介面更清爽。"
+    "sha256": "141f629374379bf6805782415c35b164a54d7c94c82a7893d89fbf17d505a424",
+    "notes": "新增「資料檢查」功能:☰ 選單 → 資料檢查,會掃描三類問題(持股股數/均價與買賣紀錄不符、已登記拆股事件尚未換算、曾被忽略的分割),並可逐條勾選修復;修復前會跳窗確認,未勾選的項目不會更動到任何資料。"
   },
   "exe": {
     "version": "2026-12-15h",
