@@ -1,9 +1,9 @@
 {
   "html": {
-    "version": "2026-12-18.V1",
+    "version": "2026-12-21.V1",
     "url": "https://raw.githubusercontent.com/wor954/dividend-helper-updates/main/dividend-helper.html",
-    "sha256": "b29d0c1014af5902500689295dd11fd1f66a84c153fd157a65ace8fb25f499e0",
-    "notes": "新增拆股偵測跳窗確認(警告版):偵測到拆分/股本變更時跳窗詢問並附換算預覽,自動比對紀錄單價與紀錄日收盤價、看起來已是拆分後基數時紅字警告,確認前不改任何紀錄;持股卡「登記拆股」按鈕移除。修正賣出紀錄單價未隨拆分換算。"
+    "sha256": "c72deec699f342d6e935d390a0cd71e32790ea1ceeb799ee67b44594cc122af3",
+    "notes": "新增折線圖;金額改以「萬」為單位顯示、修正明細欄位跑版;移除三個純裝飾標籤,介面更清爽。"
   },
   "exe": {
     "version": "2026-12-15h",
@@ -11,5 +11,5 @@
     "sha256": "009cedf62d77c30dfbb1d0b98e4ff26b3fc37aa3ca4f7f858fe1332fc86f58be",
     "notes": "外殼修正:啟動前自動清掉上次沒關乾淨殘留的網頁引擎(解決 reopening 卡住無回應);並保留看門狗與啟動診斷 boot_debug.log。建議改用「資料夾版」,首次啟動先跑「解除封鎖.bat」。"
   },
-  "updated": "2026-12-18"
+  "updated": "2026-12-21"
 }

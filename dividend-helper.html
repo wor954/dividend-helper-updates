@@ -164,7 +164,7 @@ body{font-variant-numeric:tabular-nums}
         <p class="hint" id="splitNote" hidden style="margin:0 0 12px"></p>
     <main class="grid">
       <section class="panel wide">
-        <div class="panel-head"><h2>我的持股</h2><div style="display:flex;align-items:center;gap:8px"><button id="addBtn" class="button small primary" type="button">＋ 新增持股</button><button id="sellOpenBtn" class="button small" type="button">－ 賣出持股</button><button id="sipBtn" class="button small" type="button">＋ 定期定額</button><button id="priceBtn" class="button small" type="button">↻ 更新價格</button><span class="tag">收盤價 · 成本</span></div></div>
+        <div class="panel-head"><h2>我的持股</h2><div style="display:flex;align-items:center;gap:8px"><button id="addBtn" class="button small primary" type="button">＋ 新增持股</button><button id="sellOpenBtn" class="button small" type="button">－ 賣出持股</button><button id="sipBtn" class="button small" type="button">＋ 定期定額</button><button id="priceBtn" class="button small" type="button">↻ 更新價格</button></div></div>
         <p class="hint" id="priceInfo" style="margin:6px 0 0"></p>
         <div id="holdingsList" class="list" style="margin-top:14px"></div>
       </section>
@@ -190,11 +190,12 @@ body{font-variant-numeric:tabular-nums}
   <div id="view-reports" hidden>
     <main class="grid">
       <section class="panel wide">
-        <div class="panel-head"><h2>獲利報表</h2><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><div id="rptTabs" style="display:flex;gap:6px"><button class="button tiny rpt-tab active" data-rpt="today" type="button">當日</button><button class="button tiny rpt-tab" data-rpt="weekly" type="button">週報</button><button class="button tiny rpt-tab" data-rpt="monthly" type="button">月報</button><button class="button tiny rpt-tab" data-rpt="yearly" type="button">年報</button></div><button id="rptPerfBtn" type="button" class="button tiny perf-div-btn">含息 ▸ 切不含息</button><button id="rptRefresh" class="button tiny" type="button">↻ 更新收盤歷史</button><span class="tag">收盤價 · 移動平均成本</span></div></div>
+        <div class="panel-head"><h2>獲利報表</h2><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><div id="rptTabs" style="display:flex;gap:6px"><button class="button tiny rpt-tab active" data-rpt="today" type="button">當日</button><button class="button tiny rpt-tab" data-rpt="weekly" type="button">週報</button><button class="button tiny rpt-tab" data-rpt="monthly" type="button">月報</button><button class="button tiny rpt-tab" data-rpt="yearly" type="button">年報</button></div><button id="rptPerfBtn" type="button" class="button tiny perf-div-btn">含息 ▸ 切不含息</button><button id="rptRefresh" class="button tiny" type="button">↻ 更新收盤歷史</button></div></div>
         <p class="hint" style="margin:6px 0 10px">以收盤時點計算:市值=當日持有股數×收盤;未實現損益=市值−成本(移動平均,賣出不改每股成本)。每日/每週/每月/每年各一張卡:頁簽切「當日/週報/月報/年報」分別顯示當日、本週、本月、本年(較前一交易日/上週/上月/上年比較);要看過去期間:週報選日期(顯示該日所在整週)、月報選月份、年報選年份;當日報頁簽則以最近交易日結算,按「清除」還原。每列末尾的報酬率/年化為自第一筆買賣以來的累計口徑,含息/不含息用頁籤列按鈕切換(與儀表板同步)。收盤價不含除息,現金股利請看股利頁。</p>
         <p class="hint" id="rptInfo" style="margin:0 0 8px"></p>
         <div id="rptToday"></div>
         <div id="rptList" class="list"></div>
+        <div id="mvTrend" hidden></div>
         <div class="rpt-query" id="rptQueryRow"><span class="hint" style="margin:0">查詢:</span><input id="rptQueryDate" type="date"><input id="rptQueryMonth" type="month" hidden><input id="rptQueryYear" type="number" min="2015" max="2100" step="1" placeholder="年份" hidden style="width:86px"><button id="rptQueryBtn" class="button tiny" type="button">🔍 查詢</button><button id="rptQueryClear" class="button tiny" type="button" hidden>✕ 清除查詢</button></div>
         
       </section>
@@ -224,7 +225,7 @@ body{font-variant-numeric:tabular-nums}
         <div id="forecast" class="months"></div>
       </section>
       <section class="panel wide">
-        <div class="panel-head"><h2>股利資料</h2><span class="tag">自動同步</span></div>
+        <div class="panel-head"><h2>股利資料</h2></div>
         <p class="hint" style="margin:0 0 10px">股利資料由「線上更新股利」自動同步，資料可能延遲，重要金額請以公司公告核對。已過除息日的股利一律按目前持股直接估算金額，不需再手動確認。</p>
         <div id="dividendList" class="list"></div>
       </section>
@@ -584,7 +585,7 @@ function render(){renderSipPanel();
      else{aV.textContent='—';aV.className='metric-value';aF.textContent=years?'持有未滿一週,無法年化':'無買賣日期,無法年化';}
    }}
   const hkSum={mv:0,cost:0,pl:0};
-  const rows=state.holdings.map(h=>{const p=state.prices&&state.prices[h.ticker];const price=p&&Number.isFinite(Number(p.price))?Number(p.price):null;const cost=Number(h.cost)>0?Number(h.cost):null;const shares=Number(h.shares);const mv=price!=null?Math.round(price*shares):null;const costAmt=cost!=null?Math.round(cost*shares):null;const clearedTk=String(h.ticker||'').toUpperCase();const soldEv=(state.sales||[]).filter(s=>String(s.ticker||'').toUpperCase()===clearedTk);const cleared=shares===0&&soldEv.length>0;const clrDate=cleared?soldEv.reduce((a,s)=>String(s.date||'')>a?String(s.date):a,''):'';if(mv!=null&&!cleared)hkSum.mv+=mv;if(costAmt!=null)hkSum.cost+=costAmt;let plCell='<div><span>未實現損益</span><b>—<span class="row-sub">（尚無收盤價）</span></b></div>';if(cleared){const saleM0=(state.sales||[]).reduce((m,s)=>{m[s.id||`s-${s.date}`]=String(s.ticker||'').toUpperCase();return m;},{});const g0=rptCumRetOf(clearedTk,led,saleM0).inc;plCell=g0==null?'<div><span>已實現損益（含股息）</span><b>—</b></div>':`<div><span>已實現損益（含股息）</span><b class="${g0>=0?'pl-up':'pl-down'}">${g0>=0?'+':'−'}${Math.abs(Math.round(g0)).toLocaleString('zh-TW')}</b></div>`;}else if(price!=null&&cost!=null){const plAmt=Math.round((price-cost)*shares);const pct=(price-cost)/cost*100;hkSum.pl+=plAmt;const cls=pct>=0?'pl-up':'pl-down';const sign=pct>=0?'+':'−';plCell=`<div><span>未實現損益</span><b class="${cls}">${sign}${Math.abs(plAmt).toLocaleString('zh-TW')}<span class="row-sub" style="color:inherit">（${sign}${Math.abs(pct).toFixed(1)}%）</span></b></div>`;}const divPaid=(cost!=null&&!cleared&&shares>0)?rptDivAsOf(clearedTk,todayISO()):0;const divAvg=(divPaid>0||cost!=null)&&!cleared&&shares>0&&cost!=null?Math.round((cost-divPaid/shares)*100)/100:null;const dhxCell=`<div><span>含息均價</span><b>${divAvg==null?'—':divAvg.toLocaleString('zh-TW',{minimumFractionDigits:2,maximumFractionDigits:2})}</b></div>`;const lqCell=`<div><span>累計領息</span><b>${(divPaid>0&&!cleared)?(divPaid>=10000?(divPaid/10000).toFixed(1)+'萬':Math.round(divPaid).toLocaleString('zh-TW')):'—'}</b></div>`;return `<div class="hk"><div class="hk-main"><div><div class="row-title">${escapeHtml(h.name||h.ticker)} <span class="row-sub">${escapeHtml(h.ticker)}</span>${cleared?` <span class="tag">已出清 ${clrDate.slice(5)}</span>`:''}</div></div></div><div class="hk-grid"><div><span>數量</span><b>${shares.toLocaleString('zh-TW')}</b></div><div><span>均價</span><b>${cost!=null?cost.toLocaleString('zh-TW'):'—'}</b></div><div><span>成本</span><b>${costAmt!=null?costAmt.toLocaleString('zh-TW'):'—'}</b></div><div><span>收盤價</span><b>${cleared?`已出清<span class="row-sub">（${clrDate.slice(5)}）</span>`:(price!=null?price.toLocaleString('zh-TW'):'—')}${!cleared&&p?`<span class="row-sub">（${p.date.slice(5)}）</span>`:''}</b></div><div><span>市值</span><b>${cleared?'—':(mv!=null?mv.toLocaleString('zh-TW'):'—')}</b></div>${plCell}${dhxCell}${lqCell}</div></div>`;}).join('');
+  const fmtAmt=v=>{const a=Math.abs(v);return a>=10000?(v/10000).toFixed(1)+'萬':Math.round(v).toLocaleString('zh-TW');};const rows=state.holdings.map(h=>{const p=state.prices&&state.prices[h.ticker];const price=p&&Number.isFinite(Number(p.price))?Number(p.price):null;const cost=Number(h.cost)>0?Number(h.cost):null;const shares=Number(h.shares);const mv=price!=null?Math.round(price*shares):null;const costAmt=cost!=null?Math.round(cost*shares):null;const clearedTk=String(h.ticker||'').toUpperCase();const soldEv=(state.sales||[]).filter(s=>String(s.ticker||'').toUpperCase()===clearedTk);const cleared=shares===0&&soldEv.length>0;const clrDate=cleared?soldEv.reduce((a,s)=>String(s.date||'')>a?String(s.date):a,''):'';if(mv!=null&&!cleared)hkSum.mv+=mv;if(costAmt!=null)hkSum.cost+=costAmt;let plCell='<div><span>未實現損益</span><b>—<span class="row-sub">（尚無收盤價）</span></b></div>';if(cleared){const saleM0=(state.sales||[]).reduce((m,s)=>{m[s.id||`s-${s.date}`]=String(s.ticker||'').toUpperCase();return m;},{});const g0=rptCumRetOf(clearedTk,led,saleM0).inc;plCell=g0==null?'<div><span>已實現損益（含股息）</span><b>—</b></div>':`<div><span>已實現損益（含股息）</span><b class="${g0>=0?'pl-up':'pl-down'}">${g0>=0?'+':'−'}${fmtAmt(Math.abs(Math.round(g0)))}</b></div>`;}else if(price!=null&&cost!=null){const plAmt=Math.round((price-cost)*shares);const pct=(price-cost)/cost*100;hkSum.pl+=plAmt;const cls=pct>=0?'pl-up':'pl-down';const sign=pct>=0?'+':'−';plCell=`<div><span>未實現損益</span><b class="${cls}">${sign}${fmtAmt(Math.abs(plAmt))}<span class="row-sub" style="color:inherit">（${sign}${Math.abs(pct).toFixed(1)}%）</span></b></div>`;}const divPaid=(cost!=null&&!cleared&&shares>0)?rptDivAsOf(clearedTk,todayISO()):0;const divAvg=(divPaid>0||cost!=null)&&!cleared&&shares>0&&cost!=null?Math.round((cost-divPaid/shares)*100)/100:null;const dhxCell=`<div><span>含息均價</span><b>${divAvg==null?'—':divAvg.toLocaleString('zh-TW',{minimumFractionDigits:2,maximumFractionDigits:2})}</b></div>`;const lqCell=`<div><span>累計領息</span><b>${(divPaid>0&&!cleared)?(divPaid>=10000?(divPaid/10000).toFixed(1)+'萬':Math.round(divPaid).toLocaleString('zh-TW')):'—'}</b></div>`;return `<div class="hk"><div class="hk-main"><div><div class="row-title">${escapeHtml(h.name||h.ticker)} <span class="row-sub">${escapeHtml(h.ticker)}</span>${cleared?` <span class="tag">已出清 ${clrDate.slice(5)}</span>`:''}</div></div></div><div class="hk-grid"><div><span>數量</span><b>${shares.toLocaleString('zh-TW')}</b></div><div><span>均價</span><b>${cost!=null?cost.toLocaleString('zh-TW'):'—'}</b></div><div><span>成本</span><b>${costAmt!=null?fmtAmt(costAmt):'—'}</b></div><div><span>收盤價</span><b>${cleared?`已出清<span class="row-sub">（${clrDate.slice(5)}）</span>`:(price!=null?price.toLocaleString('zh-TW'):'—')}${!cleared&&p?`<span class="row-sub">（${p.date.slice(5)}）</span>`:''}</b></div><div><span>市值</span><b>${cleared?'—':(mv!=null?fmtAmt(mv):'—')}</b></div>${plCell}${dhxCell}${lqCell}</div></div>`;}).join('');
   $('holdingsList').innerHTML=state.holdings.length?rows:'<div class="empty">還沒有持股。按「＋ 新增持股」填入代號、日期與成本價，或按「匯入備份」匯入資料。</div>';
   const events=[...(state.purchases||[]).map((p,i)=>({type:'buy',_i:i,...p})),...(state.sales||[]).map((s,i)=>({type:'sell',_i:i,...s}))].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
   const stockGroups=[];const stockIndex=new Map();
@@ -1010,7 +1011,60 @@ function rptCard(D,title,ax,opts){
   const vs=prev&&r.mv!=null&&prev.mv!=null?r.mv-prev.mv:null;
   return `<div class="rpt-card"><div class="rpt-card-head"><span class="rpt-date">${title}</span><div class="rpt-nums"><div class="rpt-cell"><span class="cap">市值</span><b>${rptMoney(r.mv)}</b></div><div class="rpt-cell"><span class="cap">未實現損益</span><b class="${rptCls(r.pnl)}">${rptMoney(r.pnl)}${rptPct(r.pct)}</b></div><div class="rpt-cell"><span class="cap">${o.cap||'較前一交易日'}${prevD?` (${prevD})`:''}</span><b class="${rptCls(vs)}">${vs==null?'—':(vs>=0?'+':'−')+rptMoney(Math.abs(vs))}</b></div></div></div><div class="rpt-body" style="margin-left:0">${rptStockRows(r)}</div></div>`;
 }
-function renderReports(){syncQueryCtl();
+// ── 市值趨勢折線圖(2026-12-18):隨報表頁簽顯示最近5個交易日/週/月/年的市值;含息/不含息隨 perfView.div;拆分/減資前的歷史點依登記事件還原真實市值 ──
+function renderMvTrend(){
+  const box=$('mvTrend');if(!box)return;
+  const hide=()=>{box.innerHTML='';box.hidden=true;};
+  if(!rptTickers().length){hide();return;}
+  const ax=rptAxis();
+  if(!ax.length){hide();return;}
+  rptLastEnd=ax[ax.length-1];
+  const ends=rptPeriod==='today'?ax.slice(-5).map(d=>({k:d,d})):rptEndsOf(rptPeriod).slice(-5);
+  if(!ends.length){hide();return;}
+  const inc=perfView.div==='inc';
+  const unitWord=rptPeriod==='today'?'個交易日':rptPeriod==='weekly'?'個週':rptPeriod==='monthly'?'個月':'年';
+  const pts=[];let hasSplit=false;
+  for(const e of ends){
+    const s=rptSnapshot(e.d);if(!s)continue;
+    let mv=0,div=0,hasPx=false;
+    for(const st of s.stocks){
+      if(st.mv==null)continue;
+      hasPx=true;
+      const f=splitFactor(st.ticker,e.d);
+      if(Math.abs(f-1)>1e-9)hasSplit=true;
+      mv+=st.mv/f;
+      if(inc)div+=rptDivAsOf(st.ticker,e.d)||0;
+    }
+    if(!hasPx)continue;
+    const lbl=rptPeriod==='monthly'?`${+e.k.slice(5)}月`:rptPeriod==='yearly'?String(e.k):e.d.slice(5);
+    pts.push({d:e.d,lbl,v:Math.round(mv+(inc?div:0))});
+  }
+  if(!pts.length){hide();return;}
+  const W=760,H=240,padL=66,padR=26,padT=36,padB=44;
+  let minV=Math.min(...pts.map(p=>p.v)),maxV=Math.max(...pts.map(p=>p.v));
+  if(maxV===minV){const pad=Math.max(1,(maxV>0?maxV:1)*0.08);minV=Math.max(0,minV-pad);maxV+=pad;}
+  else{const r=maxV-minV;maxV+=r*0.14;minV=Math.max(0,minV-r*0.06);}
+  const X=i=>pts.length===1?(padL+(W-padL-padR)/2):padL+i*(W-padL-padR)/(pts.length-1);
+  const Y=v=>padT+(maxV-v)/(maxV-minV)*(H-padT-padB);
+  const line=pts.map((p,i)=>`${X(i).toFixed(1)},${Y(p.v).toFixed(1)}`).join(' ');
+  let grid='';
+  for(const gv of [minV,(minV+maxV)/2,maxV]){
+    const y=Y(gv);
+    grid+=`<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W-padR}" y2="${y.toFixed(1)}" stroke="var(--line)" stroke-width="1"/><text x="${padL-8}" y="${(y+4).toFixed(1)}" text-anchor="end" font-size="11" fill="var(--muted)">${rptMoney(gv)}</text>`;
+  }
+  let dots='';
+  pts.forEach((p,i)=>{
+    const x=X(i),y=Y(p.v);
+    const cls=i===0?'':(p.v>pts[i-1].v?'rpt-pos':p.v<pts[i-1].v?'rpt-neg':'');
+    dots+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5" fill="${cls?'currentColor':'var(--muted)'}"${cls?` class="${cls}"`:''}/><text x="${x.toFixed(1)}" y="${(y-11).toFixed(1)}" text-anchor="middle" font-size="11.5" font-weight="600" fill="currentColor">${rptMoney(p.v)}</text><text x="${x.toFixed(1)}" y="${H-padB+20}" text-anchor="middle" font-size="11" fill="var(--muted)">${p.lbl}</text>`;
+  });
+  const showLine=pts.length>1;
+  const splitNote=hasSplit?' · 拆分/減資前點位已依登記事件換算':'';
+  const spanNote=pts.length<5?` · 共${pts.length}點(自${pts[0].d})`:'';
+  box.innerHTML=`<div class="rpt-card"><div class="rpt-card-head"><span class="rpt-date">市值趨勢 · 最近${pts.length}${unitWord} · ${inc?'含息:市值+已領現金股利':'不含息:純持股市值'}${splitNote}${spanNote}</span></div><div class="rpt-body" style="margin-left:0"><svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block" role="img" aria-label="市值趨勢折線圖">${grid}${showLine?`<polygon points="${padL},${H-padB} ${line} ${X(pts.length-1).toFixed(1)},${H-padB}" fill="var(--gold)" opacity="0.07"/><polyline points="${line}" fill="none" stroke="var(--gold)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`:''}${dots}</svg></div></div>`;
+  box.hidden=false;
+}
+function renderReports(){syncQueryCtl();renderMvTrend();
   const today=$('rptToday'),list=$('rptList'),qrow=$('rptQueryRow'),tabs=$('rptTabs');
   if(!rptTickers().length){today.innerHTML='<p class="hint">先加入持股(或買進紀錄),才能產生報表。</p>';list.innerHTML='';qrow.hidden=true;$('rptInfo').textContent='';$('rptQueryClear').hidden=true;tabs.querySelectorAll('.rpt-tab').forEach(b=>b.disabled=true);return;}
   tabs.querySelectorAll('.rpt-tab').forEach(b=>{b.disabled=false;b.classList.toggle('active',b.dataset.rpt===rptPeriod);});
