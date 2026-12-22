@@ -5,11 +5,5 @@
     "sha256": "3702403b32f6d71b84799fe64d0c85ea16e03039fa370dabd83bde1450d63b2e",
     "notes": "修復資料檢查放水:拆股事件已登記但只有部分紀錄換算時(例如拆股後補登的買進),舊檢查只要有一筆有換算紀錄就放行、誤報「全部正常」;改為逐筆比對,未換算的紀錄會被抓出並可勾選修復。"
   },
-  "exe": {
-    "version": "2026-12-15h",
-    "url": "https://raw.githubusercontent.com/wor954/dividend-helper-updates/main/股息小幫手.exe",
-    "sha256": "009cedf62d77c30dfbb1d0b98e4ff26b3fc37aa3ca4f7f858fe1332fc86f58be",
-    "notes": "外殼修正:啟動前自動清掉上次沒關乾淨殘留的網頁引擎(解決 reopening 卡住無回應);並保留看門狗與啟動診斷 boot_debug.log。建議改用「資料夾版」,首次啟動先跑「解除封鎖.bat」。"
-  },
   "updated": "2026-12-22"
 }
