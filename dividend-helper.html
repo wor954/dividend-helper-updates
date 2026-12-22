@@ -1179,11 +1179,11 @@ function dataCheckScan(){
     const T=String(ev.ticker||'').toUpperCase();
     const before=recsAll.filter(r=>String(r.ticker||'').toUpperCase()===T&&String(r.date||'')<String(ev.date||''));
     if(!before.length)continue;
-    const applied=before.some(r=>r.splitTrace&&r.splitTrace[ev.id]);
-    if(applied)continue;
+    const miss=before.filter(r=>!(r.splitTrace&&r.splitTrace[ev.id]));
+    if(!miss.length)continue;
     items.push({kind:'splitUnapplied',ticker:T,date:ev.date,
-      title:nameOf(T)+' '+T+'：'+ev.date+' 的'+splitKindLabel(ev.kind)+'已登記、但紀錄還沒換算',
-      detail:'這筆事件會換算生效日（'+ev.date+'）前的 '+before.length+' 筆紀錄，但目前還沒套用。',
+      title:nameOf(T)+' '+T+'：'+ev.date+' 的'+splitKindLabel(ev.kind)+'已登記、但有 '+miss.length+' 筆紀錄還沒換算',
+      detail:'生效日（'+ev.date+'）前的 '+before.length+' 筆紀錄中，還有 '+miss.length+' 筆沒換算（例如拆股後補登的買進、單價仍是拆股前基數）。',
       why:'修復會把這檔所有紀錄還原後，依已登記的拆股事件重新換算一次（可重複執行、結果固定）。'});
   }
   // ③ 被忽略的分割
