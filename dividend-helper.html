@@ -1033,7 +1033,9 @@ function renderMvTrend(){
   const ax=rptAxis();
   if(!ax.length){hide();return;}
   rptLastEnd=ax[ax.length-1];
-  const ends=rptPeriod==='today'?ax.slice(-5).map(d=>({k:d,d})):rptEndsOf(rptPeriod).slice(-5);
+  const N=rptPeriod==='today'?30:rptPeriod==='weekly'?5:rptPeriod==='monthly'?12:20;
+  const q=queryVal();const qv=q?q.v:'';
+  const ends=rptPeriod==='today'?ax.filter(d=>!qv||d<=qv).slice(-N).map(d=>({k:d,d})):rptEndsOf(rptPeriod).filter(e=>!qv||e.d<=qv).slice(-N);
   if(!ends.length){hide();return;}
   const inc=perfView.div==='inc';
   const unitWord=rptPeriod==='today'?'個交易日':rptPeriod==='weekly'?'個週':rptPeriod==='monthly'?'個月':'年';
@@ -1067,16 +1069,29 @@ function renderMvTrend(){
     grid+=`<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W-padR}" y2="${y.toFixed(1)}" stroke="var(--line)" stroke-width="1"/><text x="${padL-8}" y="${(y+4).toFixed(1)}" text-anchor="end" font-size="11" fill="var(--muted)">${rptMoney(gv)}</text>`;
   }
   let dots='';
+  const many=pts.length>12, step=many?Math.ceil(pts.length/10):1;
   pts.forEach((p,i)=>{
     const x=X(i),y=Y(p.v);
     const cls=i===0?'':(p.v>pts[i-1].v?'rpt-pos':p.v<pts[i-1].v?'rpt-neg':'');
-    dots+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5" fill="${cls?'currentColor':'var(--muted)'}"${cls?` class="${cls}"`:''}/><text x="${x.toFixed(1)}" y="${(y-11).toFixed(1)}" text-anchor="middle" font-size="11.5" font-weight="600" fill="currentColor">${rptMoney(p.v)}</text><text x="${x.toFixed(1)}" y="${H-padB+20}" text-anchor="middle" font-size="11" fill="var(--muted)">${p.lbl}</text>`;
+    dots+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="20" fill="transparent" data-tip="${p.d} · ${rptMoney(p.v)}"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${many?3.5:4.5}" fill="${cls?'currentColor':'var(--muted)'}"${cls?` class="${cls}"`:''}/>`;
+    if(i%step===0||i===pts.length-1)dots+=`<text x="${x.toFixed(1)}" y="${H-padB+20}" text-anchor="middle" font-size="11" fill="var(--muted)">${p.lbl}</text>`;
   });
   const showLine=pts.length>1;
   const splitNote=hasSplit?' · 拆分/減資前點位已依登記事件換算':'';
-  const spanNote=pts.length<5?` · 共${pts.length}點(自${pts[0].d})`:'';
-  box.innerHTML=`<div class="rpt-card"><div class="rpt-card-head"><span class="rpt-date">市值趨勢 · 最近${pts.length}${unitWord} · ${inc?'含息:市值+已領現金股利':'不含息:純持股市值'}${splitNote}${spanNote}</span></div><div class="rpt-body" style="margin-left:0"><svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block" role="img" aria-label="市值趨勢折線圖">${grid}${showLine?`<polygon points="${padL},${H-padB} ${line} ${X(pts.length-1).toFixed(1)},${H-padB}" fill="var(--gold)" opacity="0.07"/><polyline points="${line}" fill="none" stroke="var(--gold)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`:''}${dots}</svg></div></div>`;
+  const spanNote=pts.length<N?` · 共${pts.length}點(自${pts[0].d})`:'';
+  const qNote=qv?` · 查詢 ${qv}`:'';
+  box.innerHTML=`<div class="rpt-card"><div class="rpt-card-head"><span class="rpt-date">市值趨勢 · 最近${pts.length}${unitWord} · ${inc?'含息:市值+已領現金股利':'不含息:純持股市值'}${splitNote}${spanNote}${qNote}</span></div><div class="rpt-body" style="margin-left:0"><svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block" role="img" aria-label="市值趨勢折線圖">${grid}${showLine?`<polygon points="${padL},${H-padB} ${line} ${X(pts.length-1).toFixed(1)},${H-padB}" fill="var(--gold)" opacity="0.07"/><polyline points="${line}" fill="none" stroke="var(--gold)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`:''}${dots}</svg></div></div>`;
   box.hidden=false;
+  const tip=document.createElement('div');
+  tip.style.cssText='position:absolute;display:none;pointer-events:none;background:var(--ink);color:#fff;font-size:12px;font-weight:600;padding:5px 9px;border-radius:8px;white-space:nowrap;z-index:5;transform:translate(-50%,-100%)';
+  box.style.position='relative';box.appendChild(tip);
+  box.querySelectorAll('circle[data-tip]').forEach(c=>{
+    c.style.cursor='pointer';
+    const move=e=>{const r=box.getBoundingClientRect();tip.style.left=(e.clientX-r.left)+'px';tip.style.top=(e.clientY-r.top-10)+'px';};
+    c.addEventListener('mouseenter',e=>{tip.textContent=c.dataset.tip;tip.style.display='block';move(e);});
+    c.addEventListener('mousemove',move);
+    c.addEventListener('mouseleave',()=>{tip.style.display='none';});
+  });
 }
 function renderReports(){syncQueryCtl();renderMvTrend();
   const today=$('rptToday'),list=$('rptList'),qrow=$('rptQueryRow'),tabs=$('rptTabs');
@@ -1114,6 +1129,7 @@ function queryVal(){const m=rptPeriod;
   const d=$('rptQueryDate').value;return d?{v:d,lbl:d}:null;}
 function syncQueryCtl(){const m=rptPeriod;$('rptQueryDate').hidden=(m==='monthly'||m==='yearly');$('rptQueryMonth').hidden=(m!=='monthly');$('rptQueryYear').hidden=(m!=='yearly');}
 function renderQuery(ax){
+  renderMvTrend();
   ax=ax||rptAxis();const q=queryVal();const v=q?q.v:'';const lbl=q?q.lbl:'';$('rptQueryClear').hidden=!v;
   if(!v){renderReports();return;}
   if(!ax.length)return;
