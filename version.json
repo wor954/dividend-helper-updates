@@ -2,7 +2,7 @@
   "html": {
     "version": "2026-12-23.V1",
     "url": "https://raw.githubusercontent.com/wor954/dividend-helper-updates/main/dividend-helper.html",
-    "sha256": "ab92c24f815a538fe3428f67ebbb062103b7f5d048dd1c71e0e5ba5f1d09b16a",
+    "sha256": "b3b80c12746a7716fa8d9edfd8f2876a9fd6204759cfedbf9a81105118b68c2f",
     "notes": "持股配置圓餅圖(市值分配100%)+五卡數字不換行+資料檢查逐筆比對+折線圖日報30/月報12/年報20"
   },
   "updated": "2026-12-23"
